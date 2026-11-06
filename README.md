@@ -1,76 +1,123 @@
 # Seat Freak
 
-CS4604 team project: a ticket-booking system for movies, concerts, and sports events.
+A ticket booking platform for movies, concerts, and sports events, developed for **CS4604: Database Management Systems** at Virginia Tech.
 
-## Getting started
+## Stack
 
-1. Request access to this private repository and the team GitHub Project board.
-2. Clone the repository:
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui
+- **Backend:** Flask, SQLAlchemy, Flask-Migrate
+- **Database:** PostgreSQL
+- **API:** REST with JSON
 
-   ```bash
-   git clone https://github.com/adissass/seat-freak.git
-   cd seat-freak
-   ```
+## Run locally
 
-3. Install Git and PostgreSQL locally. The app-specific setup instructions will be added once the frontend and backend frameworks are selected in [Issue #1](https://github.com/adissass/seat-freak/issues/1).
-4. Do not commit passwords, API keys, or local `.env` files.
+### Requirements
 
-**Current status:** PostgreSQL is selected. Frontend and backend frameworks are not final yet, so there is no application to run.
+Install Git, Node.js (LTS), Python 3.11+, and PostgreSQL.
 
-## How we use the project board
+### Get the code
 
-Use the **Seat Freak** GitHub Project board to track work:
+```bash
+git clone https://github.com/adissass/seat-freak.git
+cd seat-freak
+```
 
-- **To Do:** Available work; claim an issue and assign yourself before starting.
-- **In Progress:** You are working on the issue, including any pull-request review.
-- **Done:** The work has been reviewed and merged into `main`.
+Run the remaining commands from the `seat-freak` repository root unless noted.
 
-Keep the issue updated if you are blocked. Don't move an issue to Done just because you opened a pull request.
+### Configure PostgreSQL
 
-## Development workflow
+Create a local role and database if you have not already:
 
-1. Choose or create a GitHub Issue. Make sure it is assigned to you.
-2. Start from the latest `main`:
+```bash
+createuser --pwprompt seat_freak
+createdb --owner=seat_freak seat_freak
+```
 
-   ```bash
-   git switch main
-   git pull origin main
-   git switch -c feature/issue-4-event-search
-   ```
+Copy `.env.example` to `.env` and set `DATABASE_URL` to a SQLAlchemy URL. Use the password you chose for the PostgreSQL role:
 
-   Replace the branch name with your issue number and a short description. Use `fix/` for bug fixes and `docs/` for documentation changes.
+```env
+DATABASE_URL=postgresql+psycopg://seat_freak:<your-password>@localhost:5432/seat_freak
+```
 
-3. Make a focused change, commit, and push your branch:
+If the password contains URL-reserved characters such as `@`, encode them in the URL. Keep `.env` local; never commit passwords, API keys, or other secrets.
 
-   ```bash
-   git add .
-   git commit -m "feat: add event search"
-   git push -u origin feature/issue-4-event-search
-   ```
+### Install dependencies
 
-4. Open a pull request into `main`. In the description, include `Closes #4` (replace 4 with the issue number), explain what changed, and describe how you tested it.
-5. Ask at least one teammate to review. Address any comments, then merge the PR.
-6. Update your local `main` before starting another task:
+Create the backend environment and install its dependencies:
 
-   ```bash
-   git switch main
-   git pull origin main
-   ```
+```bash
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r backend/requirements.txt
+```
 
-**Team conventions:** Do not push work directly to `main`. Keep branches and PRs small. Communicate changes affecting shared database tables or APIs before merging. Prefer clear commit subjects such as `feat:`, `fix:`, `docs:`, or `chore:`.
+Install the frontend dependencies:
 
-## Documentation and database work
+```bash
+npm --prefix frontend ci
+```
 
-Our existing CS4604 conceptual and logical database design is the starting point for implementation. Add approved design references to `docs/design/` when ready.
+### Start the app
 
-- `database/migrations/`: numbered SQL migrations for schema changes.
-- `database/seeds/`: scripts or files for reproducible test data.
+In one terminal, start Flask:
 
-PostgreSQL credentials and API keys belong in untracked local environment files, not in Git.
+```bash
+./.venv/bin/python -m flask --app backend run --debug
+```
 
-## Team setup checklist
+In another terminal, start Vite:
 
-- [ ] Join the repository and GitHub Project
-- [ ] Read this README
-- [ ] Review the [existing issues](https://github.com/adissass/seat-freak/issues)
-- [ ] Agree on the frontend and backend stack ([Issue #1](https://github.com/adissass/seat-freak/issues/1))
+```bash
+npm --prefix frontend run dev
+```
+
+Open the URL printed by Vite. The Flask health endpoint is `http://127.0.0.1:5000/api/health` and should return `{"status":"ok"}`.
+
+### Check the database connection
+
+The health endpoint confirms Flask is running but does not query PostgreSQL. Open the Flask shell:
+
+```bash
+./.venv/bin/python -m flask --app backend shell
+```
+
+At the Python prompt, run:
+
+```python
+from sqlalchemy import text
+from backend import db
+
+db.session.execute(text("SELECT 1")).scalar_one()
+```
+
+It should return `1`. Type `exit()` to leave the shell.
+
+## Project workflow
+
+Work on an Issue from the GitHub Project board, assign it to yourself, and move it to **In Progress**. Start a branch from the latest `main`; do not push directly to `main`:
+
+```bash
+git switch main
+git pull --ff-only
+git switch -c feature/issue-4-event-search
+```
+
+Use `feature/`, `fix/`, `docs/`, or `chore/` prefixes and include the Issue number when applicable. Use commit prefixes such as `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, and `test:`. Open a focused pull request to `main`, reference its Issue (for example, `Closes #4`), explain how it was checked, and request at least one teammate review. Move the Issue to **Done** after the change is reviewed and merged.
+
+## Repository layout
+
+```text
+frontend/              React + TypeScript app
+backend/               Flask app and SQLAlchemy setup
+database/migrations/   Flask-Migrate/Alembic migrations
+database/seeds/        Reproducible sample data
+docs/design/           Approved database design documents
+.github/               GitHub templates and workflows
+.env.example           Local configuration template
+```
+
+PostgreSQL is the project database. Keep schema changes reproducible in migrations, seed scripts in `database/seeds/`, and document changes to the agreed design. See [Issue #2](https://github.com/adissass/seat-freak/issues/2) for the initial database implementation. The current app is a starter scaffold; booking features and database models are not implemented yet.
+
+## Links
+
+- [GitHub Issues](https://github.com/adissass/seat-freak/issues) · [Pull requests](https://github.com/adissass/seat-freak/pulls)
+- [React](https://react.dev/) · [Flask](https://flask.palletsprojects.com/) · [PostgreSQL](https://www.postgresql.org/docs/)
