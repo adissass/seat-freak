@@ -19,6 +19,7 @@ class MatchRules:
     venue_max_distance_km: float = 0.5
     venue_name_threshold_near: float = 0.5
     venue_name_threshold_no_coords: float = 0.85
+    venue_exact_name_max_distance_km: float = 10.0
 
 
 RULES = MatchRules()
@@ -81,7 +82,10 @@ def venue_match_score(a: VenueCandidate, b: VenueCandidate, rules: MatchRules = 
     coords = (a.latitude, a.longitude, b.latitude, b.longitude)
     if all(c is not None for c in coords):
         km = distance_km(*(float(c) for c in coords))
-        return score if km <= rules.venue_max_distance_km and score >= rules.venue_name_threshold_near else None
+        if km <= rules.venue_max_distance_km and score >= rules.venue_name_threshold_near:
+            return score
+        exact = normalize(a.name) == normalize(b.name)
+        return score if exact and km <= rules.venue_exact_name_max_distance_km else None
     return score if score >= rules.venue_name_threshold_no_coords else None
 
 

@@ -93,7 +93,8 @@ def test_venue_name_only_match_requires_high_similarity_without_coordinates():
 @pytest.mark.parametrize(
     ("probe", "reason"),
     [
-        (venue(0, "Cassell Coliseum", lat=37.2700, lon=-80.4196), "more than 0.5 km away"),
+        (venue(0, "Cassell Coliseum Virginia Tech", lat=37.2700, lon=-80.4196), "similar name more than 0.5 km away"),
+        (venue(0, "Cassell Coliseum", lat=37.3200, lon=-80.4196), "same name more than 10 km away"),
         (venue(0, "Lane Stadium"), "different name at same spot"),
         (venue(0, "Cassell Coliseum", city="Roanoke"), "different city"),
         (venue(0, "Cassell Coliseum", state="NC"), "different state"),
@@ -124,7 +125,7 @@ class TestBoundaries:
         assert best_event_match(ev(0, a), [ev(1, b)], MatchRules(event_name_threshold=math.nextafter(score, 1))) is None
 
     def test_venue_distance_limit_is_inclusive(self):
-        a, b = venue(0, "Cassell Coliseum"), venue(1, "Cassell Coliseum", lat=37.2260)
+        a, b = venue(0, "Cassell Coliseum Virginia Tech"), venue(1, "Cassell Coliseum", lat=37.2260)
         km = distance_km(37.2224, -80.4196, 37.2260, -80.4196)
         assert best_venue_match(a, [b], MatchRules(venue_max_distance_km=km)) == 1
         assert best_venue_match(a, [b], MatchRules(venue_max_distance_km=math.nextafter(km, 0))) is None
@@ -213,3 +214,25 @@ class TestTimeTBA:
 
     def test_tba_still_requires_a_similar_name(self):
         assert best_event_match(self.tba(0), [self.timed(2, 19, name="Hokies vs Hurricanes")]) is None
+
+
+
+class TestExactNameVenues:
+    """Sources geocode the same venue differently (Ticketmaster puts Lane Stadium ~4 km north of it)."""
+
+    @pytest.mark.parametrize(("name", "lat", "lon", "matches"), [
+        ("Lane Stadium", 37.2556, -80.4290, True),
+        ("lane stadium", 37.2556, -80.4290, True),
+        ("The Lane Stadium", 37.2556, -80.4290, True),
+        ("Lane Stadium", 37.3100, -80.4180, False),
+        ("Lane Stadium Club", 37.2556, -80.4290, False),
+    ])
+    def test_exact_names_tolerate_bad_geocoding(self, name, lat, lon, matches):
+        seeded = venue(1, "Lane Stadium", lat=37.2199, lon=-80.4180)
+        assert (best_venue_match(venue(0, name, lat=lat, lon=lon), [seeded]) == 1) is matches
+
+    def test_exact_name_limit_is_tunable_and_city_still_required(self):
+        far = venue(0, "Lane Stadium", lat=37.2556, lon=-80.4290)
+        seeded = venue(1, "Lane Stadium", lat=37.2199, lon=-80.4180)
+        assert best_venue_match(far, [seeded], MatchRules(venue_exact_name_max_distance_km=1.0)) is None
+        assert best_venue_match(venue(0, "Lane Stadium", city="Roanoke"), [seeded]) is None

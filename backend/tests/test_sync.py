@@ -198,6 +198,17 @@ class TestCrossSourceMerging:
         venue = db.scalar(select(Venue))
         assert count(db, Venue) == 1 and venue.latitude == Decimal("37.222600") and venue.capacity == 8925
 
+    def test_same_named_venue_merges_despite_a_source_geocoding_it_4km_away(self, db, session_factory):
+        seeded = tm_event(source="seed", external_id="seed-1", name="Seed game", starts_at=START + timedelta(days=5),
+                          venue=VenueData("lane-stadium", "Lane Stadium", "Blacksburg", "VA",
+                                          latitude=Decimal("37.219900"), longitude=Decimal("-80.418000")))
+        live = tm_event(venue=VenueData("KovZpZAFnIEA", "Lane Stadium", "Blacksburg", "VA",
+                                        latitude=Decimal("37.255600"), longitude=Decimal("-80.429001")))
+        run(session_factory, make_clients(FakeEventSource("seed", [seeded]), FakeEventSource("ticketmaster", [live])),
+            include_movies=False)
+        venue = db.scalar(select(Venue))
+        assert count(db, Venue) == 1 and venue.latitude == Decimal("37.219900")
+
     def test_secondary_source_does_not_rename_but_can_cancel(self, db, session_factory):
         run(session_factory, make_clients(FakeEventSource("ticketmaster", [tm_event()]), FakeEventSource("seatgeek", [sg_event()])),
             include_movies=False)
