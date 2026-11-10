@@ -229,6 +229,35 @@ class TestCrossSourceMerging:
         assert count(db, Performer) == 2 and count(db, EventPerformer) == 2
 
 
+class TestTimeTBA:
+    def tba_day(self):
+        return START.replace(hour=0, minute=0) - timedelta(hours=1)
+
+    def test_tba_event_is_stored_and_later_gets_its_time(self, db, session_factory):
+        source = FakeEventSource("ticketmaster", [tm_event(starts_at=self.tba_day(), time_tba=True)])
+        run(session_factory, make_clients(source), include_movies=False)
+        event = db.scalar(select(Event))
+        assert event.time_tba and event.starts_at == self.tba_day()
+        source.events = [tm_event()]
+        run(session_factory, make_clients(source), include_movies=False, force=True)
+        db.refresh(event)
+        assert not event.time_tba and event.starts_at == START
+
+    def test_tba_from_one_source_merges_with_a_timed_event_from_another(self, db, session_factory):
+        tba = tm_event(starts_at=self.tba_day(), time_tba=True)
+        run(session_factory, make_clients(FakeEventSource("ticketmaster", [tba]), FakeEventSource("seatgeek", [sg_event()])),
+            include_movies=False)
+        event = db.scalar(select(Event))
+        assert count(db, Event) == 1 and not event.time_tba and event.starts_at == sg_event().starts_at
+
+    def test_timed_event_is_not_downgraded_by_a_tba_source(self, db, session_factory):
+        tba = sg_event(starts_at=self.tba_day(), time_tba=True)
+        run(session_factory, make_clients(FakeEventSource("ticketmaster", [tm_event()]), FakeEventSource("seatgeek", [tba])),
+            include_movies=False)
+        event = db.scalar(select(Event))
+        assert count(db, Event) == 1 and not event.time_tba and event.starts_at == START
+
+
 class TestIdempotencyAndHistory:
     def test_syncing_twice_creates_no_duplicates(self, db, session_factory):
         sources = [FakeEventSource("ticketmaster", [tm_event(), tm_event(external_id="tm-2", name="Hollow Pines",

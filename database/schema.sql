@@ -143,6 +143,7 @@ CREATE TABLE public.events (
     image_url text,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    time_tba boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_events_ends_after_start CHECK (((ends_at IS NULL) OR (ends_at >= starts_at))),
     CONSTRAINT ck_events_status_valid CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'postponed'::character varying, 'rescheduled'::character varying])::text[])))
 );

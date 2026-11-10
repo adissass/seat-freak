@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -22,6 +22,7 @@ from backend.db import Base, CreatedAtMixin, FitsStrings, bigint_pk
 from backend.models.reference import Category
 
 EVENT_STATUSES = ("scheduled", "cancelled", "postponed", "rescheduled")
+TBA_DAY = timedelta(days=1)
 SALE_STATUSES = ("onsale", "offsale", "soldout", "cancelled", "unknown")
 
 LAT_CHECK = "latitude IS NULL OR latitude BETWEEN -90 AND 90"
@@ -82,6 +83,7 @@ class Event(FitsStrings, CreatedAtMixin, Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     timezone: Mapped[str | None] = mapped_column(String(64))
+    time_tba: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="scheduled")
     image_url: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(
@@ -94,6 +96,10 @@ class Event(FitsStrings, CreatedAtMixin, Base):
     performer_links: Mapped[list["EventPerformer"]] = relationship(
         back_populates="event", order_by="EventPerformer.billing_order", cascade="all, delete-orphan"
     )
+
+    def has_started(self, now: datetime) -> bool:
+        """A time-TBA event (stored at local midnight) stays available until its day is over."""
+        return (self.starts_at + TBA_DAY if self.time_tba else self.starts_at) <= now
 
 
 class EventSource(FitsStrings, Base):

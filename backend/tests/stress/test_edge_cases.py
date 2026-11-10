@@ -77,7 +77,8 @@ def test_max_price(client, catalog, value, status, count):
 
 
 @pytest.mark.parametrize(("params", "status"), [
-    ({"start": "0001-01-01T00:00:00Z"}, 200), ({"start": "9999-12-31T23:59:59Z"}, 200),
+    ({"start": "0001-01-01T00:00:00Z"}, 200), ({"start": "0001-01-02T00:00:00Z"}, 200), ({"start": "0001-01-01"}, 200),
+    ({"start": "9999-12-31T23:59:59Z"}, 200),
     ({"end": "0001-01-01T00:00:00Z"}, 200), ({"start": "2026-01-01"}, 200), ({"start": "not-a-date"}, 422),
     ({"start": "2026-11-12T10:00:00"}, 200),
 ])

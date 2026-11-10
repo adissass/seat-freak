@@ -17,6 +17,7 @@ from backend.models import (
     Venue,
     VenueSource,
 )
+from backend.models.events import TBA_DAY
 from backend.sync.matching import (
     RULES,
     EventCandidate,
@@ -171,10 +172,9 @@ def upsert_event(session: Session, data: EventData, now: datetime, rules: MatchR
     if link:
         event = link.event
         if len(event.sources) == 1:
-            event.starts_at = data.starts_at
-            event.name = data.name
+            event.starts_at, event.name, event.time_tba = data.starts_at, data.name, data.time_tba
     else:
-        window = rules.event_start_window
+        window = max(rules.event_start_window, TBA_DAY)
         rows = session.scalars(
             select(Event).where(
                 Event.venue_id == venue.id,
@@ -182,17 +182,20 @@ def upsert_event(session: Session, data: EventData, now: datetime, rules: MatchR
                 ~_linked(EventSource.event_id, Event.id, data.source),
             )
         ).all()
-        probe = EventCandidate(0, data.name, venue.id, data.starts_at)
-        match_id = best_event_match(probe, [EventCandidate(e.id, e.name, e.venue_id, e.starts_at) for e in rows], rules)
+        probe = EventCandidate(0, data.name, venue.id, data.starts_at, data.time_tba)
+        candidates = [EventCandidate(e.id, e.name, e.venue_id, e.starts_at, e.time_tba) for e in rows]
+        match_id = best_event_match(probe, candidates, rules)
         event = session.get(Event, match_id) if match_id else None
         if event is None:
-            event = Event(name=data.name, venue_id=venue.id, starts_at=data.starts_at, category=category,
+            event = Event(name=data.name, venue_id=venue.id, starts_at=data.starts_at, time_tba=data.time_tba, category=category,
                           timezone=data.timezone, image_url=data.image_url, status=data.status, performer_links=[])
             session.add(event)
             session.flush()
         link = EventSource(event_id=event.id, source_code=data.source, external_id=data.external_id)
         session.add(link)
 
+    if event.time_tba and not data.time_tba:
+        event.starts_at, event.time_tba = data.starts_at, False
     if data.status != "scheduled":
         event.status = data.status
     _fill(event, timezone=data.timezone, image_url=data.image_url)

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, aliased
 
 from backend.db import contains
 from backend.models import Category, Event, Movie, Showtime, Theater, Venue, current_listings
+from backend.models.events import TBA_DAY
 from backend.schemas.catalog import EventSummary, PriceOut, ShowtimeOut, TheaterOut
 
 EARTH_RADIUS_MILES = 3958.8
@@ -51,7 +52,7 @@ def event_summary_query() -> tuple[Select, object]:
 def event_summary(row) -> EventSummary:
     event = row.Event
     return EventSummary(
-        id=event.id, name=event.name, starts_at=event.starts_at, status=event.status,
+        id=event.id, name=event.name, starts_at=event.starts_at, time_tba=event.time_tba, status=event.status,
         category=row.category, parent_category=row.parent_category, venue_name=row.venue_name,
         city=row.city, state=row.state, image_url=event.image_url,
         cheapest_price=row.min_price, currency=row.currency, cheapest_source=row.source_code,
@@ -74,7 +75,8 @@ def search_events(
     offset: int,
 ) -> tuple[int, list[EventSummary]]:
     query, cheapest = event_summary_query()
-    filters: list[ColumnElement[bool]] = [Event.starts_at >= start]
+    tba_floor = start - TBA_DAY if start.replace(tzinfo=None) >= datetime.min + TBA_DAY else start
+    filters: list[ColumnElement[bool]] = [Event.starts_at >= tba_floor, or_(Event.starts_at >= start, Event.time_tba)]
     if end:
         filters.append(Event.starts_at <= end)
     if q:

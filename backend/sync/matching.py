@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 
+from backend.models.events import TBA_DAY
+
 
 @dataclass(frozen=True)
 class MatchRules:
@@ -40,6 +42,7 @@ class EventCandidate:
     name: str
     venue_id: int
     starts_at: datetime
+    time_tba: bool = False
 
 
 @lru_cache(maxsize=8192)
@@ -87,10 +90,18 @@ def best_venue_match(venue: VenueCandidate, candidates: Iterable[VenueCandidate]
     return -max(scored)[1] if scored else None
 
 
+def same_slot(a: EventCandidate, b: EventCandidate, rules: MatchRules = RULES) -> bool:
+    """Start times within the window; a time-TBA event (local midnight) covers its whole day."""
+    if a.time_tba and b.time_tba:
+        return a.starts_at == b.starts_at
+    if a.time_tba or b.time_tba:
+        day, timed = (a, b) if a.time_tba else (b, a)
+        return timedelta(0) <= timed.starts_at - day.starts_at < TBA_DAY
+    return abs(a.starts_at - b.starts_at) <= rules.event_start_window
+
+
 def event_match_score(event: EventCandidate, other: EventCandidate, rules: MatchRules = RULES) -> float | None:
-    if event.venue_id != other.venue_id:
-        return None
-    if abs(event.starts_at - other.starts_at) > rules.event_start_window:
+    if event.venue_id != other.venue_id or not same_slot(event, other, rules):
         return None
     score = name_similarity(event.name, other.name)
     return score if score >= rules.event_name_threshold else None

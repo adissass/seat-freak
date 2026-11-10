@@ -60,7 +60,7 @@ def get_event(event_id: PathId, db: DB) -> EventDetail:
     ).all()
     category = event.category
     return EventDetail(
-        id=event.id, name=event.name, description=event.description, starts_at=event.starts_at,
+        id=event.id, name=event.name, description=event.description, starts_at=event.starts_at, time_tba=event.time_tba,
         timezone=event.timezone, status=event.status,
         category=category.name if category else None,
         parent_category=category.parent.name if category and category.parent else None,

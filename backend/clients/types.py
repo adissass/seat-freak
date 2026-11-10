@@ -60,6 +60,7 @@ class EventData:
     venue: VenueData
     url: str | None = None
     timezone: str | None = None
+    time_tba: bool = False
     status: str = "scheduled"
     sale_status: str = "unknown"
     category: str | None = None

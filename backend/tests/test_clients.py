@@ -1,6 +1,7 @@
 import logging
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -287,7 +288,8 @@ class TestTicketmaster:
 
     def test_skips_records_without_date_venue_or_id_and_malformed_ones(self, caplog):
         records = [
-            {**TM_EVENT, "id": "no-date", "dates": {"start": {"localDate": "2026-11-20"}}},
+            {**TM_EVENT, "id": "no-date", "dates": {"start": {"localTime": "19:00:00"}}},
+            {**TM_EVENT, "id": "date-tba", "dates": {"start": {"localDate": "2026-11-20", "dateTBA": True}}},
             {**TM_EVENT, "id": "no-venue", "_embedded": {}},
             {k: v for k, v in TM_EVENT.items() if k != "id"},
             {**TM_EVENT, "id": "bad-date", "dates": {"start": {"dateTime": "not a date"}}},
@@ -297,6 +299,19 @@ class TestTicketmaster:
         with caplog.at_level(logging.WARNING):
             events = tm(tm_page(records))[0].fetch_events(AREA, START, END)
         assert [e.external_id for e in events] == ["ok"]
+
+    @pytest.mark.parametrize("start", [
+        {"localDate": "2026-11-28", "timeTBA": True},
+        {"localDate": "2026-11-28", "noSpecificTime": True},
+        {"localDate": "2026-11-28"},
+    ])
+    def test_known_date_without_time_is_kept_as_time_tba(self, start):
+        raw = {**TM_EVENT, "dates": {"start": start, "timezone": "America/New_York"}}
+        event = tm(tm_page([raw]))[0].fetch_events(AREA, START, END)[0]
+        assert event.time_tba and event.starts_at == datetime(2026, 11, 28, tzinfo=ZoneInfo("America/New_York"))
+
+    def test_timed_events_are_not_tba(self):
+        assert not tm(tm_page([TM_EVENT]))[0].fetch_events(AREA, START, END)[0].time_tba
 
     @pytest.mark.parametrize(("ranges", "expected"), [
         ([], None),
@@ -401,6 +416,22 @@ class TestSeatGeek:
         event = sg(sg_page([{**SG_EVENT, **overrides}]))[0].fetch_events(AREA, START, END)[0]
         assert (event.status, event.sale_status) == (status, sale)
         assert ((event.price.min_price, event.price.max_price) if event.price else None) == price
+
+    def test_time_tbd_is_kept_at_local_midnight(self):
+        raw = {**SG_EVENT, "time_tbd": True, "datetime_local": "2026-11-29T03:30:00", "datetime_utc": "2026-11-29T08:30:00"}
+        event = sg(sg_page([raw]))[0].fetch_events(AREA, START, END)[0]
+        assert event.time_tba and event.starts_at == datetime(2026, 11, 29, tzinfo=ZoneInfo("America/New_York"))
+
+    def test_time_tbd_with_unknown_timezone_falls_back_to_eastern(self):
+        raw = {**SG_EVENT, "time_tbd": True, "datetime_local": "2026-11-29T03:30:00",
+               "venue": {**SG_EVENT["venue"], "timezone": "Mars/Base"}}
+        assert sg(sg_page([raw]))[0].fetch_events(AREA, START, END)[0].starts_at.utcoffset() == timedelta(hours=-5)
+
+    def test_unknown_dates_are_skipped_and_time_tbd_needs_a_local_date(self):
+        undated = {**SG_EVENT, "date_tbd": True}
+        no_local = {**SG_EVENT, "id": 2, "time_tbd": True, "datetime_local": None}
+        events = sg(sg_page([undated, no_local]))[0].fetch_events(AREA, START, END)
+        assert [(e.external_id, e.time_tba) for e in events] == [("2", False)]
 
     def test_categories_fall_back_to_titles(self):
         no_tax = sg(sg_page([{**SG_EVENT, "taxonomies": [], "type": None, "performers": []}]))[0].fetch_events(AREA, START, END)[0]

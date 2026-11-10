@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from backend.clients.base import BaseClient, parse_each, parse_utc, to_coord, to_price
 from backend.clients.types import Area, EventData, PerformerData, PriceData, VenueData
@@ -85,10 +86,21 @@ def parse_venue(raw: dict[str, Any]) -> VenueData:
     )
 
 
+def _local_midnight(local: str, timezone: str | None) -> datetime:
+    try:
+        tz = ZoneInfo(timezone or "America/New_York")
+    except ZoneInfoNotFoundError:
+        tz = ZoneInfo("America/New_York")
+    return datetime.combine(date.fromisoformat(local[:10]), datetime.min.time(), tzinfo=tz)
+
+
 def parse_event(raw: dict[str, Any]) -> EventData | None:
     venue = raw.get("venue")
-    starts_at = parse_utc(raw.get("datetime_utc"))
-    if not venue or starts_at is None:
+    if not venue or raw.get("date_tbd"):
+        return None
+    time_tba = bool(raw.get("time_tbd")) and bool(raw.get("datetime_local"))
+    starts_at = _local_midnight(raw["datetime_local"], venue.get("timezone")) if time_tba else parse_utc(raw.get("datetime_utc"))
+    if starts_at is None:
         return None
     stats = raw.get("stats") or {}
     low, high = to_price(stats.get("lowest_price")), to_price(stats.get("highest_price"))
@@ -117,6 +129,7 @@ def parse_event(raw: dict[str, Any]) -> EventData | None:
         venue=parse_venue(venue),
         url=raw.get("url"),
         timezone=venue.get("timezone"),
+        time_tba=time_tba,
         status=status,
         sale_status=sale_status,
         category=category,
