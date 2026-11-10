@@ -149,7 +149,7 @@ class TestBaseClient:
 
     def test_build_clients_wires_settings(self):
         settings = Settings(_env_file=None, ticketmaster_api_key="t", seatgeek_client_id="s", tmdb_token="m",
-                            movieglu_api_key="k", movieglu_client="c", movieglu_authorization="a")
+                            movieglu_api_key="k", movieglu_client="c", movieglu_authorization="Basic abc")
         built = build_clients(settings)
         assert all(c.configured for c in [*built.events, built.movies, built.showtimes])
         built.close()
@@ -517,6 +517,20 @@ class TestMovieGlu:
         unset.use_area(Area("Nowhere"))
         assert unset.headers()["geolocation"] == ""
 
-    def test_configured_requires_all_three_credentials(self):
-        assert not MovieGluClient("k", "", "a").configured
-        assert MovieGluClient("k", "c", "a").configured
+    @pytest.mark.parametrize(("key", "client", "authorization", "configured"), [
+        ("k", "c", "Basic abc==", True),
+        ("k", "", "Basic abc==", False),
+        ("", "c", "Basic abc==", False),
+        ("k", "c", "Basic", False),
+        ("k", "c", "Basic ", False),
+        ("k", "c", "", False),
+    ])
+    def test_configured_requires_complete_credentials(self, key, client, authorization, configured):
+        assert MovieGluClient(key, client, authorization).configured is configured
+
+    def test_incomplete_authorization_makes_no_requests(self):
+        rec = Recorder()
+        client = MovieGluClient("k", "c", "Basic", transport=rec.transport)
+        with pytest.raises(SourceNotConfigured):
+            client.cinemas_nearby()
+        assert rec.requests == []
