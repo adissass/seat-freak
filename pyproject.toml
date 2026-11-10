@@ -6,10 +6,20 @@ requires-python = ">=3.12"
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 asyncio_default_fixture_loop_scope = "function"
+addopts = "--cov=backend --cov-branch --cov-report=term-missing"
 filterwarnings = [
     "ignore::DeprecationWarning:starlette.*",
     "ignore:Using `httpx` with `starlette.testclient`",
 ]
+
+[tool.coverage.run]
+source = ["backend"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = true
 
 [tool.ruff]
 line-length = 130
