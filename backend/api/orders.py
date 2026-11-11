@@ -2,11 +2,13 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
 
 from backend.api.deps import DB, CurrentUser
+from backend.api.watchlist import get_owned
 from backend.models import Event, Order, Showtime, TicketListing, current_listings
 from backend.schemas.activity import OrderIn, OrderOut
+from backend.schemas.common import PathId
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -45,18 +47,36 @@ def create_order(body: OrderIn, user: CurrentUser, db: DB) -> OrderOut:
     )
     if listing is None:
         raise HTTPException(404, "Listing not found or no longer the current price")
-    now = datetime.now(UTC)
     if listing.event_id:
         event = db.get(Event, listing.event_id)
-        if event.has_started(now) or event.status == "cancelled":
+        if event.status == "cancelled" or _started(db, listing):
             raise HTTPException(409, "This event is no longer available")
-    elif db.get(Showtime, listing.showtime_id).starts_at <= now:
+    elif _started(db, listing):
         raise HTTPException(409, "This showtime has already started")
     order = Order(user_id=user.id, listing_id=listing.id, quantity=body.quantity,
                   unit_price=listing.min_price, currency=listing.currency, status="confirmed")
     db.add(order)
     db.commit()
     return _out(db.scalar(_query().where(Order.id == order.id)))
+
+
+@router.post("/{order_id}/cancel", response_model=OrderOut)
+def cancel_order(order_id: PathId, user: CurrentUser, db: DB) -> OrderOut:
+    order = get_owned(db, Order, order_id, user.id)
+    if order.status == "cancelled":
+        raise HTTPException(409, "This order is already cancelled")
+    if _started(db, order.listing):
+        raise HTTPException(409, "This order can no longer be cancelled")
+    order.status = "cancelled"
+    db.commit()
+    return _out(db.scalar(_query().where(Order.id == order.id).execution_options(populate_existing=True)))
+
+
+def _started(db: Session, listing: TicketListing) -> bool:
+    now = datetime.now(UTC)
+    if listing.event_id:
+        return db.get(Event, listing.event_id).has_started(now)
+    return db.get(Showtime, listing.showtime_id).starts_at <= now
 
 
 @router.get("", response_model=list[OrderOut])

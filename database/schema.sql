@@ -109,7 +109,7 @@ CREATE TABLE public.event_sources (
     sale_status character varying(16) DEFAULT 'unknown'::character varying NOT NULL,
     fetched_at timestamp with time zone DEFAULT now() NOT NULL,
     status character varying(16) DEFAULT 'scheduled'::character varying NOT NULL,
-    CONSTRAINT ck_event_sources_sale_status_valid CHECK (((sale_status)::text = ANY ((ARRAY['onsale'::character varying, 'offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying, 'unknown'::character varying])::text[]))),
+    CONSTRAINT ck_event_sources_sale_status_valid CHECK (((sale_status)::text = ANY ((ARRAY['onsale'::character varying, 'offsale'::character varying, 'cancelled'::character varying, 'unknown'::character varying])::text[]))),
     CONSTRAINT ck_event_sources_status_valid CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'postponed'::character varying, 'rescheduled'::character varying])::text[])))
 );
 
@@ -282,7 +282,7 @@ CREATE TABLE public.orders (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_orders_currency_iso CHECK (((currency)::text ~ '^[A-Z]{3}$'::text)),
     CONSTRAINT ck_orders_quantity_range CHECK (((quantity >= 1) AND (quantity <= 10))),
-    CONSTRAINT ck_orders_status_valid CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'confirmed'::character varying, 'cancelled'::character varying])::text[]))),
+    CONSTRAINT ck_orders_status_valid CHECK (((status)::text = ANY ((ARRAY['confirmed'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT ck_orders_unit_price_nonneg CHECK ((unit_price >= (0)::numeric))
 );
 

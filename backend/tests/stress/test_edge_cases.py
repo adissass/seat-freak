@@ -13,6 +13,7 @@ PATH_ID_ROUTES = [
     ("get", "/api/cheapest/events/{id}"), ("get", "/api/cheapest/movies/{id}"),
     ("delete", "/api/watchlist/{id}"), ("post", "/api/alerts/{id}/reset"),
     ("post", "/api/alerts/{id}/pause"), ("post", "/api/alerts/{id}/resume"), ("delete", "/api/alerts/{id}"),
+    ("post", "/api/orders/{id}/cancel"),
 ]
 
 

@@ -24,7 +24,7 @@ from backend.models.reference import Category
 EVENT_STATUSES = ("scheduled", "cancelled", "postponed", "rescheduled")
 STATUS_SEVERITY = ("scheduled", "rescheduled", "postponed", "cancelled")
 TBA_DAY = timedelta(days=1)
-SALE_STATUSES = ("onsale", "offsale", "soldout", "cancelled", "unknown")
+SALE_STATUSES = ("onsale", "offsale", "cancelled", "unknown")
 
 LAT_CHECK = "latitude IS NULL OR latitude BETWEEN -90 AND 90"
 LON_CHECK = "longitude IS NULL OR longitude BETWEEN -180 AND 180"

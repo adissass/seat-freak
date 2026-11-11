@@ -34,7 +34,7 @@ def current_listing(db, event):
     ("get", "/api/watchlist"), ("post", "/api/watchlist"), ("delete", "/api/watchlist/1"),
     ("get", "/api/alerts"), ("post", "/api/alerts"), ("post", "/api/alerts/1/reset"),
     ("post", "/api/alerts/1/pause"), ("post", "/api/alerts/1/resume"), ("delete", "/api/alerts/1"),
-    ("get", "/api/orders"), ("post", "/api/orders"), ("post", "/api/admin/sync"), ("get", "/api/admin/sync-runs"),
+    ("get", "/api/orders"), ("post", "/api/orders"), ("post", "/api/orders/1/cancel"), ("post", "/api/admin/sync"), ("get", "/api/admin/sync-runs"),
 ])
 def test_everything_personal_requires_auth(client, method, path):
     assert client.request(method, path, json={}).status_code == 401
@@ -196,6 +196,33 @@ class TestOrders:
     def test_quantity_bounds(self, client, db, headers, catalog, quantity, status):
         listing = current_listing(db, catalog["concert"])
         assert client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": quantity}).status_code == status
+
+    def test_cancel_order(self, client, db, headers, stranger, catalog):
+        listing = current_listing(db, catalog["concert"])
+        order = client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": 2}).json()
+        assert client.post(f"/api/orders/{order['id']}/cancel", headers=stranger).status_code == 404
+        cancelled = client.post(f"/api/orders/{order['id']}/cancel", headers=headers)
+        assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+        assert client.post(f"/api/orders/{order['id']}/cancel", headers=headers).status_code == 409
+        assert client.get("/api/orders", headers=headers).json()[0]["status"] == "cancelled"
+        assert client.post("/api/orders/999999/cancel", headers=headers).status_code == 404
+
+    def test_orders_cannot_be_cancelled_once_started(self, client, db, headers, user, catalog, now):
+        event_order = Order(user_id=user.id, listing_id=catalog["past_listing"].id, quantity=1, unit_price=5, currency="USD")
+        started = factories.showtime(db, catalog["lyric"], catalog["movie"], now - timedelta(minutes=1), "9.00")
+        show_listing = db.scalar(select(TicketListing).where(TicketListing.showtime_id == started.id))
+        show_order = Order(user_id=user.id, listing_id=show_listing.id, quantity=1, unit_price=9, currency="USD")
+        db.add_all([event_order, show_order])
+        db.flush()
+        for order in (event_order, show_order):
+            assert client.post(f"/api/orders/{order.id}/cancel", headers=headers).status_code == 409
+
+    def test_orders_for_cancelled_events_can_be_cancelled(self, client, db, headers, catalog):
+        listing = current_listing(db, catalog["game"])
+        order = client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": 1}).json()
+        catalog["game"].status = "cancelled"
+        db.flush()
+        assert client.post(f"/api/orders/{order['id']}/cancel", headers=headers).json()["status"] == "cancelled"
 
     def test_users_only_see_their_own_orders(self, client, db, headers, stranger, catalog):
         listing = current_listing(db, catalog["concert"])

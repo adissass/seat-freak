@@ -105,7 +105,7 @@ erDiagram
         varchar external_id
         text url
         varchar status "this source's event status"
-        varchar sale_status "onsale | offsale | soldout | cancelled | unknown"
+        varchar sale_status "onsale | offsale | cancelled | unknown"
         timestamptz fetched_at
     }
     performers {
@@ -221,7 +221,7 @@ erDiagram
         int quantity "1..10"
         numeric unit_price
         char currency
-        varchar status "pending | confirmed | cancelled"
+        varchar status "confirmed | cancelled"
         timestamptz created_at
     }
     sync_runs {
