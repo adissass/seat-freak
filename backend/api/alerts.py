@@ -61,14 +61,33 @@ def create_alert(body: AlertIn, user: CurrentUser, db: DB) -> AlertOut:
     return _reload(db, alert.id)
 
 
+def _arm(db: Session, alert: PriceAlert) -> AlertOut:
+    alert.is_active = True
+    db.flush()
+    evaluate_alerts(db, [alert.id])
+    db.commit()
+    return _reload(db, alert.id)
+
+
 @router.post("/{alert_id}/reset", response_model=AlertOut)
 def reset_alert(alert_id: PathId, user: CurrentUser, db: DB) -> AlertOut:
     alert = get_owned(db, PriceAlert, alert_id, user.id)
     alert.triggered_at = None
     alert.triggered_listing_id = None
-    alert.is_active = True
+    return _arm(db, alert)
+
+
+@router.post("/{alert_id}/pause", response_model=AlertOut)
+def pause_alert(alert_id: PathId, user: CurrentUser, db: DB) -> AlertOut:
+    alert = get_owned(db, PriceAlert, alert_id, user.id)
+    alert.is_active = False
     db.commit()
     return _reload(db, alert.id)
+
+
+@router.post("/{alert_id}/resume", response_model=AlertOut)
+def resume_alert(alert_id: PathId, user: CurrentUser, db: DB) -> AlertOut:
+    return _arm(db, get_owned(db, PriceAlert, alert_id, user.id))
 
 
 @router.delete("/{alert_id}", status_code=status.HTTP_204_NO_CONTENT)

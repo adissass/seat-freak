@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -7,6 +7,7 @@ from backend.api import admin as admin_api
 from backend.clients.types import Area
 from backend.main import app
 from backend.models import Order, PriceAlert, SavedItem, TicketListing
+from backend.services.alerts import evaluate_alerts
 from backend.tests import factories
 from backend.tests.api.conftest import auth
 
@@ -31,7 +32,8 @@ def current_listing(db, event):
 
 @pytest.mark.parametrize(("method", "path"), [
     ("get", "/api/watchlist"), ("post", "/api/watchlist"), ("delete", "/api/watchlist/1"),
-    ("get", "/api/alerts"), ("post", "/api/alerts"), ("post", "/api/alerts/1/reset"), ("delete", "/api/alerts/1"),
+    ("get", "/api/alerts"), ("post", "/api/alerts"), ("post", "/api/alerts/1/reset"),
+    ("post", "/api/alerts/1/pause"), ("post", "/api/alerts/1/resume"), ("delete", "/api/alerts/1"),
     ("get", "/api/orders"), ("post", "/api/orders"), ("post", "/api/admin/sync"), ("get", "/api/admin/sync-runs"),
 ])
 def test_everything_personal_requires_auth(client, method, path):
@@ -101,11 +103,39 @@ class TestAlerts:
         assert pending["triggered_at"] is None and fired["triggered_at"] is not None
         assert [a["id"] for a in client.get("/api/alerts", headers=headers, params={"triggered": True}).json()] == [fired["id"]]
         assert [a["id"] for a in client.get("/api/alerts", headers=headers, params={"triggered": False}).json()] == [pending["id"]]
-        reset = client.post(f"/api/alerts/{fired['id']}/reset", headers=headers).json()
-        assert reset["triggered_at"] is None and reset["triggered_price"] is None and reset["is_active"]
-        assert db.get(PriceAlert, fired["id"]).triggered_listing_id is None
         assert client.delete(f"/api/alerts/{pending['id']}", headers=headers).status_code == 204
         assert [a["id"] for a in client.get("/api/alerts", headers=headers).json()] == [fired["id"]]
+
+    def test_reset_rechecks_the_current_price(self, client, db, headers, catalog, now):
+        fired = client.post("/api/alerts", headers=headers, json={"event_id": catalog["concert"].id, "target_price": 50}).json()
+        db.get(PriceAlert, fired["id"]).triggered_at = fired_at = now - timedelta(days=1)
+        db.flush()
+        again = client.post(f"/api/alerts/{fired['id']}/reset", headers=headers).json()
+        assert again["triggered_price"]["min_price"] == 32.5 and again["is_active"]
+        assert datetime.fromisoformat(again["triggered_at"]) > fired_at
+
+    def test_reset_rearms_when_price_is_above_target(self, client, db, headers, catalog):
+        alert = client.post("/api/alerts", headers=headers, json={"event_id": catalog["concert"].id, "target_price": 50}).json()
+        db.get(PriceAlert, alert["id"]).target_price = 10
+        db.flush()
+        reset = client.post(f"/api/alerts/{alert['id']}/reset", headers=headers).json()
+        assert reset["triggered_at"] is None and reset["triggered_price"] is None and reset["is_active"]
+        assert db.get(PriceAlert, alert["id"]).triggered_listing_id is None
+
+    def test_paused_alerts_do_not_trigger_until_resumed(self, client, db, headers, catalog):
+        alert = client.post("/api/alerts", headers=headers, json={"event_id": catalog["game"].id, "target_price": 10}).json()
+        paused = client.post(f"/api/alerts/{alert['id']}/pause", headers=headers).json()
+        assert paused["is_active"] is False and paused["triggered_at"] is None
+        db.get(PriceAlert, alert["id"]).target_price = 1000
+        db.flush()
+        assert evaluate_alerts(db) == []
+        resumed = client.post(f"/api/alerts/{alert['id']}/resume", headers=headers).json()
+        assert resumed["is_active"] and resumed["triggered_at"] is not None
+
+    def test_pausing_a_triggered_alert_keeps_its_trigger(self, client, headers, catalog):
+        fired = client.post("/api/alerts", headers=headers, json={"event_id": catalog["concert"].id, "target_price": 50}).json()
+        paused = client.post(f"/api/alerts/{fired['id']}/pause", headers=headers).json()
+        assert paused["is_active"] is False and paused["triggered_at"] == fired["triggered_at"]
 
     @pytest.mark.parametrize(("extra", "status"), [
         ({"target_price": 0}, 422), ({"target_price": -1}, 422), ({"target_price": 1.005}, 422),
@@ -122,7 +152,8 @@ class TestAlerts:
 
     def test_other_users_cannot_touch_alerts(self, client, headers, stranger, catalog):
         alert = client.post("/api/alerts", headers=headers, json={"event_id": catalog["game"].id, "target_price": 5}).json()
-        assert client.post(f"/api/alerts/{alert['id']}/reset", headers=stranger).status_code == 404
+        for action in ("reset", "pause", "resume"):
+            assert client.post(f"/api/alerts/{alert['id']}/{action}", headers=stranger).status_code == 404
         assert client.delete(f"/api/alerts/{alert['id']}", headers=stranger).status_code == 404
         assert client.get("/api/alerts", headers=stranger).json() == []
         assert client.post("/api/alerts", headers=headers, json={"movie_id": 999999, "target_price": 5}).status_code == 404

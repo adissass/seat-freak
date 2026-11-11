@@ -125,11 +125,11 @@ A Locust load test for the search, cheapest and detail endpoints is in [`loadtes
 | Movies | `GET /api/movies` (q, genre), `GET /api/movies/{id}`, `GET /api/movies/{id}/showtimes` (lat/lon or zip, radius_miles, day) |
 | Cheapest | `GET /api/cheapest/events/{id}`, `GET /api/cheapest/movies/{id}` |
 | Watchlist | `GET`/`POST /api/watchlist`, `DELETE /api/watchlist/{id}` |
-| Price alerts | `GET`/`POST /api/alerts`, `POST /api/alerts/{id}/reset`, `DELETE /api/alerts/{id}` |
+| Price alerts | `GET`/`POST /api/alerts`, `POST /api/alerts/{id}/reset`, `/pause`, `/resume`, `DELETE /api/alerts/{id}` |
 | Orders | `GET`/`POST /api/orders` |
 | Admin | `POST /api/admin/sync`, `GET /api/admin/sync-runs` |
 
-Price alerts are checked after every sync and when an alert is created. Triggered alerts show up in `GET /api/alerts?triggered=true`.
+Price alerts are checked after every sync and whenever an alert is created, reset or resumed. Paused alerts are never triggered. Triggered alerts show up in `GET /api/alerts?triggered=true`.
 
 ## Database
 
