@@ -108,7 +108,9 @@ CREATE TABLE public.event_sources (
     url text,
     sale_status character varying(16) DEFAULT 'unknown'::character varying NOT NULL,
     fetched_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_event_sources_sale_status_valid CHECK (((sale_status)::text = ANY ((ARRAY['onsale'::character varying, 'offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying, 'unknown'::character varying])::text[])))
+    status character varying(16) DEFAULT 'scheduled'::character varying NOT NULL,
+    CONSTRAINT ck_event_sources_sale_status_valid CHECK (((sale_status)::text = ANY ((ARRAY['onsale'::character varying, 'offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying, 'unknown'::character varying])::text[]))),
+    CONSTRAINT ck_event_sources_status_valid CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'postponed'::character varying, 'rescheduled'::character varying])::text[])))
 );
 
 

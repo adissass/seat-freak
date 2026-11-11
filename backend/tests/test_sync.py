@@ -218,6 +218,40 @@ class TestCrossSourceMerging:
         db.refresh(event)
         assert (event.name, event.starts_at, event.status) == ("Blacksburg Bisons vs. Roanoke Rails", START, "cancelled")
 
+    def test_event_returns_to_scheduled_when_its_only_source_does(self, db, session_factory):
+        source = FakeEventSource("ticketmaster", [tm_event(status="postponed")])
+        run(session_factory, make_clients(source), include_movies=False)
+        event = db.scalar(select(Event))
+        assert event.status == "postponed"
+        source.events = [tm_event()]
+        run(session_factory, make_clients(source), include_movies=False, force=True)
+        db.refresh(event)
+        assert event.status == "scheduled"
+
+    def test_most_severe_source_status_wins_and_is_stable(self, db, session_factory):
+        tm = FakeEventSource("ticketmaster", [tm_event(status="postponed")])
+        sg = FakeEventSource("seatgeek", [sg_event(status="rescheduled")])
+        for _ in range(2):
+            run(session_factory, make_clients(tm, sg), include_movies=False, force=True)
+            event = db.scalar(select(Event))
+            db.refresh(event)
+            assert event.status == "postponed"
+        assert sorted(db.scalars(select(EventSource.status))) == ["postponed", "rescheduled"]
+
+    def test_cancellation_lifts_only_when_every_source_agrees(self, db, session_factory):
+        tm = FakeEventSource("ticketmaster", [tm_event(status="cancelled")])
+        sg = FakeEventSource("seatgeek", [sg_event(status="cancelled")])
+        run(session_factory, make_clients(tm, sg), include_movies=False)
+        tm.events = [tm_event()]
+        run(session_factory, make_clients(tm), include_movies=False, force=True)
+        event = db.scalar(select(Event))
+        db.refresh(event)
+        assert event.status == "cancelled"
+        sg.events = [sg_event()]
+        run(session_factory, make_clients(sg), include_movies=False, force=True)
+        db.refresh(event)
+        assert event.status == "scheduled"
+
     def test_later_source_fills_a_missing_category(self, db, session_factory):
         uncategorized = tm_event(category=None)
         run(session_factory, make_clients(FakeEventSource("ticketmaster", [uncategorized]), FakeEventSource("seatgeek", [sg_event()])),
