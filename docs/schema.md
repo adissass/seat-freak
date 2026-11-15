@@ -227,7 +227,10 @@ erDiagram
     sync_runs {
         bigint id PK
         varchar source_code FK
-        varchar area
+        varchar area "label shown in logs"
+        numeric latitude "null when the area has no coordinates"
+        numeric longitude
+        int radius_miles "null on runs logged before migration 0005"
         timestamptz started_at
         timestamptz finished_at
         varchar status "running | ok | skipped | failed"
@@ -301,7 +304,7 @@ TMDB and MovieGlu do not publish ticket prices. Movie prices are seed-data estim
 
 ### Caching and freshness
 
-- **Area-level freshness:** every sync attempt writes a `sync_runs` row (ok, skipped, failed). A source is re-fetched for an area only when its last successful run is older than the TTL: 6 h for events and showtimes, 24 h for TMDB now-playing.
+- **Area-level freshness:** every sync attempt writes a `sync_runs` row (ok, skipped, failed). A source is re-fetched for an area only when its last successful run for the same coverage is older than the TTL: 6 h for events and showtimes, 24 h for TMDB now-playing. Coverage is the city/state label plus the coordinates (rounded to 6 decimals, or none) and the radius, so a 5-mile sync never suppresses a 50-mile request and moved coordinates are fetched again. Runs logged before coverage was recorded have no radius and are never reused. `--force` always fetches.
 - **Per-movie freshness:** metadata refreshes when `movies.metadata_fetched_at` is older than 7 days.
 - **Missing credentials:** recorded as `skipped` with a warning, never an error.
 

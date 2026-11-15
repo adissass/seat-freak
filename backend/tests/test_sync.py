@@ -372,6 +372,44 @@ class TestRunner:
         sync_area(session_factory, make_clients(source), SETTINGS, Area("Roanoke", "VA"), include_movies=False)
         assert source.calls == 2
 
+    def sync_at(self, session_factory, source, area, **kwargs):
+        return {r.source: r for r in sync_area(session_factory, make_clients(source), SETTINGS, area,
+                                               include_movies=False, **kwargs)}["ticketmaster"]
+
+    @pytest.mark.parametrize(("first", "second"), [
+        (replace(AREA, radius_miles=5), replace(AREA, radius_miles=50)),
+        (replace(AREA, radius_miles=50), replace(AREA, radius_miles=5)),
+        (AREA, replace(AREA, latitude=37.30, longitude=-80.50)),
+        (AREA, replace(AREA, latitude=None, longitude=None)),
+    ], ids=["broader radius", "narrower radius", "moved coordinates", "dropped coordinates"])
+    def test_a_run_only_covers_its_own_coordinates_and_radius(self, db, session_factory, first, second):
+        source = FakeEventSource("ticketmaster", [])
+        assert self.sync_at(session_factory, source, first).status == "ok"
+        assert self.sync_at(session_factory, source, second).status == "ok"
+        assert source.calls == 2
+
+    def test_identical_coverage_is_fresh_even_with_float_noise(self, db, session_factory):
+        source = FakeEventSource("ticketmaster", [])
+        self.sync_at(session_factory, source, AREA)
+        noisy = replace(AREA, city="blacksburg", latitude=AREA.latitude + 1e-9)
+        assert (self.sync_at(session_factory, source, noisy).message, source.calls) == ("cache is fresh", 1)
+        assert self.sync_at(session_factory, source, noisy, force=True).status == "ok" and source.calls == 2
+
+    def test_runs_record_human_readable_area_and_coverage(self, db, session_factory):
+        self.sync_at(session_factory, FakeEventSource("ticketmaster", []), AREA)
+        self.sync_at(session_factory, FakeEventSource("ticketmaster", []), Area("Roanoke", "VA", radius_miles=20))
+        rows = db.execute(select(SyncRun.area, SyncRun.latitude, SyncRun.longitude, SyncRun.radius_miles)
+                          .where(SyncRun.status == "ok").order_by(SyncRun.id)).all()
+        assert rows == [("Blacksburg, VA", Decimal("37.229600"), Decimal("-80.413900"), 50), ("Roanoke, VA", None, None, 20)]
+
+    def test_runs_logged_before_coverage_was_recorded_are_never_reused(self, db, session_factory):
+        finished = datetime.now(UTC)
+        db.add(SyncRun(source_code="ticketmaster", area=AREA.label, status="ok",
+                       started_at=finished - timedelta(minutes=1), finished_at=finished))
+        db.flush()
+        source = FakeEventSource("ticketmaster", [])
+        assert self.sync_at(session_factory, source, AREA).status == "ok" and source.calls == 1
+
     def test_missing_credentials_and_failures_are_recorded_not_raised(self, db, session_factory):
         missing = FakeEventSource("ticketmaster", [tm_event()], configured=False)
         broken = FakeEventSource("seatgeek", [], error=RuntimeError("boom"))
