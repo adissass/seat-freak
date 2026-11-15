@@ -1,0 +1,1838 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seat Freak — Brand & interface studies</title>
+    <style>
+      @font-face {
+        font-family: Barlow;
+        src: url(../../frontend/src/assets/fonts/Barlow-Regular.ttf)
+          format("truetype");
+        font-display: swap;
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: "Barlow Condensed";
+        src: url(../../frontend/src/assets/fonts/BarlowCondensed-Bold.ttf)
+          format("truetype");
+        font-display: swap;
+        font-weight: 700;
+      }
+      :root {
+        --blue: #2346ea;
+        --orange: #ff794a;
+        --paper: #f2f3ee;
+        --ink: #202222;
+        --muted: #5b625c;
+        --line: #cbd0c7;
+        --white: #fff;
+        --radius: 12px;
+        font-family: Barlow, sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+        font-synthesis: none;
+        scroll-behavior: smooth;
+        scrollbar-color: var(--blue) var(--paper);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      a,
+      input,
+      select {
+        -webkit-tap-highlight-color: transparent;
+      }
+      button,
+      a {
+        touch-action: manipulation;
+      }
+      button {
+        cursor: pointer;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 4px;
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 3px solid var(--orange);
+        outline-offset: 4px;
+      }
+      ::selection {
+        background: var(--orange);
+        color: var(--ink);
+      }
+      input {
+        caret-color: var(--blue);
+      }
+      input::placeholder {
+        color: var(--muted);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3,
+      .display,
+      .brand {
+        font-family: "Barlow Condensed", sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+      h2 {
+        font-size: clamp(40px, 4vw, 64px);
+        line-height: 1.02;
+      }
+      h3 {
+        font-size: 30px;
+        line-height: 1.1;
+      }
+      p {
+        line-height: 1.55;
+      }
+      small {
+        font-size: 13px;
+      }
+      svg {
+        width: 19px;
+        height: 19px;
+        vertical-align: middle;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+      }
+      .wrap {
+        max-width: 1440px;
+        margin: auto;
+        padding: 0 64px;
+      }
+      .header {
+        background: var(--paper);
+      }
+      .nav {
+        height: 86px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .brand {
+        font-size: 28px;
+        text-decoration: none;
+        line-height: 0.83;
+        letter-spacing: -0.035em;
+      }
+      .brand span {
+        display: block;
+      }
+      .nav-links {
+        display: flex;
+        gap: 32px;
+        align-items: center;
+        font-size: 14px;
+      }
+      .nav-links a {
+        text-decoration: none;
+      }
+      .nav-links a:hover {
+        text-decoration: underline;
+      }
+      .version {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .hero {
+        background: var(--blue);
+        color: var(--paper);
+        overflow: hidden;
+      }
+      .hero-grid {
+        padding-top: 64px;
+        padding-bottom: 62px;
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 70px;
+        align-items: center;
+      }
+      .hero h1 {
+        font-size: clamp(70px, 7.4vw, 96px);
+        line-height: 0.88;
+        text-transform: uppercase;
+        letter-spacing: -0.035em;
+      }
+      .hero h1 span {
+        display: block;
+      }
+      .hero-copy {
+        font-size: 19px;
+        max-width: 380px;
+        margin-top: 30px;
+        color: #e4e8ff;
+      }
+      .hero-link {
+        display: inline-flex;
+        gap: 24px;
+        align-items: center;
+        margin-top: 30px;
+        text-decoration: none;
+        border-bottom: 1px solid #aebcff;
+        padding-bottom: 8px;
+        font-size: 15px;
+      }
+      .hero-link:hover {
+        color: var(--orange);
+      }
+      .compare-sheet {
+        background: var(--paper);
+        color: var(--ink);
+        padding: 30px;
+        border-radius: var(--radius);
+      }
+      .sheet-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        gap: 16px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 20px;
+      }
+      .sheet-top h2 {
+        font-size: 34px;
+        line-height: 1;
+      }
+      .sheet-top p {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 7px;
+      }
+      .status {
+        padding: 5px 8px;
+        font-size: 11px;
+        white-space: nowrap;
+        background: #dfe5ff;
+        color: #1636bd;
+        border-radius: 4px;
+      }
+      .caption {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .seller-list {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        min-width: 0;
+      }
+      .seller-list legend {
+        padding: 22px 0 6px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .seller-row {
+        display: grid;
+        grid-template-columns: 20px 1fr auto;
+        gap: 12px;
+        align-items: center;
+        padding: 17px 0;
+        border-bottom: 1px solid var(--line);
+        cursor: pointer;
+        font-size: 15px;
+      }
+      .seller-row input {
+        accent-color: var(--blue);
+        width: 17px;
+        height: 17px;
+        margin: 0;
+      }
+      .seller-row small {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 4px;
+      }
+      .price {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .seller-row .price {
+        font-size: 26px;
+      }
+      .seller-row:has(input:checked) .seller-name {
+        color: var(--blue);
+      }
+      .sheet-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 24px;
+        gap: 16px;
+      }
+      .btn {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        gap: 18px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--blue);
+        color: #fff;
+        padding: 13px 18px;
+        font-size: 14px;
+        text-decoration: none;
+        min-height: 44px;
+      }
+      .btn:hover {
+        background: #1937c6;
+      }
+      .btn.orange {
+        background: var(--orange);
+        color: var(--ink);
+      }
+      .btn.orange:hover {
+        background: #ff926c;
+      }
+      .btn.outline {
+        border: 1px solid var(--ink);
+        color: var(--ink);
+        background: transparent;
+      }
+      .btn.outline:hover {
+        background: #e1e4dd;
+      }
+      .btn.small {
+        padding: 10px 13px;
+        min-height: 40px;
+      }
+      .band {
+        background: var(--orange);
+        color: var(--ink);
+        padding: 17px 0;
+      }
+      .band .wrap {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        font-size: 13px;
+      }
+      .section {
+        padding-top: 88px;
+        padding-bottom: 88px;
+      }
+      .section-head {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 48px;
+        align-items: end;
+        margin-bottom: 38px;
+      }
+      .section-head p {
+        max-width: 460px;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .brand-board {
+        display: grid;
+        grid-template-columns: 1.05fr 1fr;
+        gap: 24px;
+      }
+      .wordmark-stage {
+        min-height: 330px;
+        background: var(--ink);
+        color: var(--paper);
+        padding: 32px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        border-radius: var(--radius);
+      }
+      .wordmark-stage .brand {
+        font-size: 82px;
+      }
+      .board-note {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #c4cbc5;
+        gap: 12px;
+      }
+      .swatches {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .swatch {
+        min-height: 159px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        border-radius: var(--radius);
+      }
+      .swatch span {
+        font-size: 15px;
+      }
+      .swatch code {
+        font-family: Barlow, sans-serif;
+        font-size: 12px;
+      }
+      .swatch.blue {
+        background: var(--blue);
+        color: white;
+      }
+      .swatch.orange {
+        background: var(--orange);
+      }
+      .swatch.paper {
+        background: var(--paper);
+        border: 1px solid var(--line);
+      }
+      .swatch.ink {
+        background: var(--ink);
+        color: var(--paper);
+      }
+      .type-board {
+        display: grid;
+        grid-template-columns: 1.05fr 1fr;
+        gap: 48px;
+        margin-top: 44px;
+        padding-top: 32px;
+        border-top: 1px solid var(--line);
+      }
+      .type-sample {
+        font-size: clamp(48px, 5vw, 72px);
+        line-height: 0.95;
+        max-width: 550px;
+        margin: 18px 0;
+      }
+      .type-description {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .body-sample {
+        font-size: 22px;
+        margin: 16px 0 20px;
+        max-width: 440px;
+      }
+      .numerals {
+        font-size: 28px;
+        font-variant-numeric: tabular-nums;
+      }
+      .study-section {
+        background: #e2e6df;
+      }
+      .prototype {
+        background: var(--paper);
+        border-radius: var(--radius);
+        overflow: hidden;
+      }
+      .prototype-nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 24px;
+        padding: 24px 32px;
+        border-bottom: 1px solid var(--line);
+      }
+      .prototype-nav .brand {
+        font-size: 23px;
+      }
+      .step-tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .step-tabs button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        padding: 10px 14px;
+        border-radius: 5px;
+        font-size: 13px;
+        min-height: 40px;
+      }
+      .step-tabs button[aria-selected="true"] {
+        background: var(--blue);
+        color: white;
+      }
+      .step-tabs button:hover:not([aria-selected="true"]) {
+        background: #dfe3db;
+      }
+      .screen {
+        padding: 38px 40px 40px;
+      }
+      .screen-heading {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 26px;
+      }
+      .screen h3 {
+        font-size: 42px;
+      }
+      .screen-heading p {
+        font-size: 14px;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+      .search-form {
+        display: grid;
+        grid-template-columns: 1fr 170px auto;
+        gap: 12px;
+        margin-bottom: 28px;
+        align-items: end;
+      }
+      .field {
+        display: grid;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .field input,
+      .field select {
+        width: 100%;
+        min-height: 46px;
+        border: 1px solid #899288;
+        background: #fff;
+        border-radius: 6px;
+        padding: 10px 12px;
+        color: var(--ink);
+      }
+      .results {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 24px;
+      }
+      .event-art {
+        height: 198px;
+        background: var(--blue);
+        color: var(--paper);
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        border-radius: 8px;
+      }
+      .event-art .display {
+        font-size: 47px;
+        line-height: 0.84;
+        text-transform: uppercase;
+        max-width: 180px;
+      }
+      .event-art .art-info {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+      }
+      .event-art.orange-art {
+        background: var(--orange);
+        color: var(--ink);
+      }
+      .event-art.dark-art {
+        background: var(--ink);
+      }
+      .event-item h4 {
+        font-size: 18px;
+        margin: 18px 0 6px;
+        font-weight: 400;
+      }
+      .event-item p {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .event-action {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-top: 18px;
+      }
+      .event-action strong {
+        font-weight: 400;
+        font-size: 22px;
+      }
+      .event-action strong small {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .result-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        padding-top: 24px;
+        margin-top: 28px;
+        border-top: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .detail-grid {
+        display: grid;
+        grid-template-columns: 1fr 1.1fr;
+        gap: 44px;
+      }
+      .detail-poster {
+        height: 270px;
+        background: var(--blue);
+        color: var(--paper);
+        padding: 28px;
+        border-radius: 8px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .detail-poster .display {
+        font-size: 72px;
+        line-height: 0.87;
+        text-transform: uppercase;
+      }
+      .detail-info {
+        font-size: 14px;
+        color: var(--muted);
+        margin-top: 18px;
+      }
+      .detail-info p + p {
+        margin-top: 8px;
+      }
+      .comparison-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+      }
+      .comparison-title h4 {
+        font-size: 20px;
+        font-weight: 400;
+        margin: 0;
+      }
+      .detail-grid .seller-list legend {
+        padding-top: 12px;
+      }
+      .fine {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 16px;
+      }
+      .checkout-grid {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 48px;
+      }
+      .checkout-grid h4 {
+        font-size: 21px;
+        font-weight: 400;
+        margin: 0 0 20px;
+      }
+      .order-description {
+        font-size: 17px;
+        margin: 14px 0 24px;
+      }
+      .quantity {
+        max-width: 160px;
+      }
+      .receipt {
+        background: #fff;
+        padding: 28px;
+        border-radius: var(--radius);
+      }
+      .receipt dl {
+        margin: 0;
+      }
+      .receipt dl div {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        font-size: 14px;
+        margin-top: 16px;
+      }
+      .receipt dt,
+      .receipt dd {
+        margin: 0;
+      }
+      .receipt .total {
+        border-top: 1px solid var(--line);
+        padding-top: 22px;
+        margin-top: 22px;
+        font-size: 26px;
+      }
+      .receipt .btn {
+        width: 100%;
+        margin-top: 28px;
+      }
+      .notice {
+        font-size: 13px;
+        padding: 16px;
+        background: #e0e6ff;
+        color: #1937a4;
+        border-radius: 6px;
+        line-height: 1.5;
+      }
+      .confirmation {
+        background: var(--orange);
+        padding: 38px;
+        border-radius: 8px;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 24px;
+        align-items: center;
+      }
+      .confirmation h3 {
+        font-size: 52px;
+        margin-bottom: 16px;
+      }
+      .confirmation p {
+        max-width: 550px;
+      }
+      .ticket-code {
+        font-family: "Barlow Condensed";
+        font-size: 64px;
+        border-left: 1px dashed #69301d;
+        padding-left: 36px;
+        line-height: 1;
+      }
+      .ticket-code small {
+        font-family: Barlow, sans-serif;
+        font-size: 12px;
+        display: block;
+        margin-bottom: 12px;
+      }
+      .components {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 56px;
+      }
+      .component-block {
+        border-top: 1px solid var(--line);
+        padding-top: 24px;
+      }
+      .component-block h3 {
+        font-size: 28px;
+        margin-bottom: 12px;
+      }
+      .component-block p {
+        font-size: 14px;
+        color: var(--muted);
+        max-width: 440px;
+      }
+      .button-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 24px;
+      }
+      .state-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 22px 0;
+      }
+      .state-row button {
+        background: transparent;
+        border: 1px solid #8d978c;
+        border-radius: 5px;
+        padding: 8px 12px;
+        min-height: 40px;
+        font-size: 13px;
+      }
+      .state-row button[aria-pressed="true"] {
+        background: var(--ink);
+        color: #fff;
+        border-color: var(--ink);
+      }
+      .state-preview {
+        min-height: 126px;
+        padding: 20px;
+        background: #fff;
+        border-radius: 8px;
+      }
+      .state-preview strong {
+        font-weight: 400;
+        display: block;
+        font-size: 18px;
+        margin-bottom: 8px;
+      }
+      .state-preview p {
+        font-size: 13px;
+      }
+      .state-preview[data-state="error"] {
+        background: #ffe7dc;
+      }
+      .state-preview[data-state="loading"] strong:after {
+        content: "";
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border: 2px solid #a7b4ef;
+        border-top-color: var(--blue);
+        border-radius: 50%;
+        margin-left: 12px;
+        animation: spin 0.8s linear infinite;
+      }
+      .footer {
+        padding: 36px 0;
+        background: var(--ink);
+        color: var(--paper);
+      }
+      .footer .wrap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .footer p {
+        font-size: 13px;
+        color: #c4cbc5;
+      }
+      .back {
+        font-size: 13px;
+        background: none;
+        border: 0;
+        padding: 0;
+        color: var(--blue);
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        min-height: 44px;
+      }
+      .toast {
+        min-height: 24px;
+        font-size: 13px;
+        color: var(--blue);
+        margin-top: 12px;
+      }
+      .skip {
+        position: absolute;
+        top: -100px;
+        left: 20px;
+        background: white;
+        color: var(--ink);
+        padding: 12px;
+        z-index: 10;
+      }
+      .skip:focus {
+        top: 10px;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes receipt-in {
+        from {
+          clip-path: inset(0 0 10% 0);
+          filter: brightness(1.05);
+        }
+        to {
+          clip-path: inset(0);
+          filter: brightness(1);
+        }
+      }
+      .confirmation:not([hidden]) {
+        animation: receipt-in 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @media (min-width: 1600px) {
+        .hero-grid {
+          min-height: 540px;
+        }
+      }
+      @media (max-width: 1000px) {
+        .wrap {
+          padding-left: 32px;
+          padding-right: 32px;
+        }
+        .hero-grid {
+          gap: 36px;
+          grid-template-columns: 1fr 1fr;
+        }
+        .hero h1 {
+          font-size: 76px;
+        }
+        .compare-sheet {
+          padding: 24px;
+        }
+        .hero-copy {
+          font-size: 17px;
+        }
+        .detail-grid,
+        .checkout-grid {
+          gap: 28px;
+        }
+        .results {
+          gap: 18px;
+        }
+        .screen {
+          padding: 30px;
+        }
+        .event-art .display {
+          font-size: 38px;
+        }
+        .components {
+          gap: 32px;
+        }
+      }
+      @media (max-width: 700px) {
+        .wrap {
+          padding-left: 22px;
+          padding-right: 22px;
+        }
+        .nav {
+          height: 74px;
+        }
+        .nav-links {
+          gap: 18px;
+          font-size: 13px;
+        }
+        .version {
+          display: none;
+        }
+        .nav-links a:last-child {
+          display: none;
+        }
+        .hero-grid {
+          grid-template-columns: 1fr;
+          padding-top: 40px;
+          padding-bottom: 32px;
+          gap: 34px;
+        }
+        .hero h1 {
+          font-size: 86px;
+        }
+        .hero-copy {
+          margin-top: 22px;
+          max-width: 310px;
+        }
+        .hero-link {
+          margin-top: 22px;
+        }
+        .compare-sheet {
+          padding: 24px;
+        }
+        .band .wrap {
+          font-size: 12px;
+        }
+        .band .wrap span:last-child {
+          display: none;
+        }
+        .section {
+          padding-top: 56px;
+          padding-bottom: 56px;
+        }
+        .section-head {
+          grid-template-columns: 1fr;
+          gap: 16px;
+          margin-bottom: 28px;
+        }
+        .section-head p {
+          font-size: 15px;
+        }
+        .brand-board,
+        .type-board,
+        .components {
+          grid-template-columns: 1fr;
+          gap: 24px;
+        }
+        .wordmark-stage {
+          min-height: 270px;
+        }
+        .swatch {
+          min-height: 140px;
+        }
+        .type-board {
+          margin-top: 28px;
+          gap: 28px;
+        }
+        .type-sample {
+          font-size: 56px;
+        }
+        .body-sample {
+          font-size: 21px;
+        }
+        .prototype-nav {
+          padding: 20px;
+          align-items: start;
+          flex-direction: column;
+          gap: 20px;
+        }
+        .step-tabs {
+          width: 100%;
+          gap: 4px;
+        }
+        .step-tabs button {
+          padding: 10px;
+          font-size: 12px;
+          flex: 1;
+        }
+        .screen {
+          padding: 24px 20px;
+        }
+        .screen-heading {
+          align-items: start;
+          gap: 14px;
+        }
+        .screen h3 {
+          font-size: 36px;
+        }
+        .search-form {
+          grid-template-columns: 1fr auto;
+          gap: 12px;
+        }
+        .search-form .field:first-child {
+          grid-column: 1/-1;
+        }
+        .search-form .field:nth-child(2) {
+          min-width: 0;
+        }
+        .results {
+          grid-template-columns: 1fr;
+          gap: 28px;
+        }
+        .event-item {
+          display: grid;
+          grid-template-columns: 115px 1fr;
+          gap: 0 18px;
+        }
+        .event-art {
+          grid-row: 1/4;
+          height: 154px;
+          padding: 12px;
+        }
+        .event-art .display {
+          font-size: 24px;
+          overflow-wrap: anywhere;
+        }
+        .event-art .art-info {
+          font-size: 9px;
+          gap: 5px;
+        }
+        .event-art .art-info span:last-child {
+          display: none;
+        }
+        .event-item h4 {
+          margin-top: 0;
+          font-size: 17px;
+        }
+        .event-action {
+          align-items: start;
+          gap: 8px;
+          flex-direction: column;
+          margin-top: 10px;
+        }
+        .event-action .btn {
+          padding: 9px 12px;
+          min-height: 40px;
+        }
+        .result-meta {
+          flex-direction: column;
+          gap: 8px;
+        }
+        .detail-grid,
+        .checkout-grid {
+          grid-template-columns: 1fr;
+          gap: 28px;
+        }
+        .detail-poster {
+          height: 245px;
+        }
+        .detail-poster .display {
+          font-size: 64px;
+        }
+        .confirmation {
+          padding: 26px;
+          grid-template-columns: 1fr;
+        }
+        .ticket-code {
+          border-left: 0;
+          border-top: 1px dashed #69301d;
+          padding-left: 0;
+          padding-top: 22px;
+          font-size: 48px;
+        }
+        .confirmation h3 {
+          font-size: 42px;
+        }
+        .footer .wrap {
+          align-items: start;
+          flex-direction: column;
+          gap: 18px;
+        }
+        .components {
+          gap: 40px;
+        }
+        .sheet-top h2 {
+          font-size: 30px;
+        }
+        .seller-row .price {
+          font-size: 24px;
+        }
+        .sheet-bottom {
+          gap: 10px;
+        }
+        .sheet-bottom .btn {
+          gap: 10px;
+          font-size: 13px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        :root {
+          scroll-behavior: auto;
+        }
+        *,
+        *:before,
+        *:after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to content</a>
+    <header class="header">
+      <nav class="nav wrap" aria-label="Toolkit navigation">
+        <a class="brand" href="#" aria-label="Seat Freak home"
+          >SEAT<span>FREAK</span></a
+        >
+        <div class="nav-links">
+          <a href="#identity">Identity</a><a href="#interface">UI sketches</a
+          ><a href="#components">Components</a>
+        </div>
+        <span class="version">Brand exploration / v.01</span>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <div class="hero-grid wrap">
+          <div>
+            <h1>GOOD NIGHTS.<span>BETTER</span><span>TICKETS.</span></h1>
+            <p class="hero-copy">
+              Find your event. Compare the options.<br />Make a night of it.
+            </p>
+            <a class="hero-link" href="#interface"
+              >Explore the interface
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M5 12h14m-6-6 6 6-6 6" /></svg
+            ></a>
+          </div>
+          <div class="compare-sheet">
+            <div class="sheet-top">
+              <div>
+                <h2>Hollow Pines Live</h2>
+                <p>Fri, Nov 20 · 7:30 PM · Moss Arts Center</p>
+              </div>
+              <span class="status">Demo event</span>
+            </div>
+            <fieldset class="seller-list" id="hero-sellers">
+              <legend>Same night. Your choice of price.</legend>
+              <label class="seller-row"
+                ><input
+                  type="radio"
+                  name="hero-seller"
+                  value="32.50"
+                  checked
+                /><span class="seller-name"
+                  >Seller A<small
+                    >General admission · lowest listed price</small
+                  ></span
+                ><span class="price">$32.50</span></label
+              ><label class="seller-row"
+                ><input type="radio" name="hero-seller" value="35.00" /><span
+                  class="seller-name"
+                  >Seller B<small>General admission</small></span
+                ><span class="price">$35.00</span></label
+              >
+            </fieldset>
+            <div class="sheet-bottom">
+              <span class="caption"
+                >USD · per ticket<br />Illustrative prices</span
+              ><button class="btn orange" id="hero-continue">
+                Choose $32.50 ticket
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M5 12h14m-6-6 6 6-6 6" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="band">
+        <div class="wrap">
+          <span>A little obsessive about a good night out.</span
+          ><span>Seat Freak / Record Store Index</span>
+        </div>
+      </div>
+      <section class="section wrap" id="identity">
+        <div class="section-head">
+          <h2>A name with<br />some volume.</h2>
+          <p>
+            A confident identity for people who want to see more and compare
+            their options. Expressive at the front door. Precise when money is
+            involved.
+          </p>
+        </div>
+        <div class="brand-board">
+          <div class="wordmark-stage">
+            <span class="board-note">Wordmark / primary</span>
+            <div class="brand">SEAT<span>FREAK</span></div>
+            <div class="board-note">
+              <span>Stack it. Give it room.</span><span>Always two words.</span>
+            </div>
+          </div>
+          <div class="swatches" aria-label="Brand colors">
+            <div class="swatch blue">
+              <span>Electric blue</span><code>#2346EA / action</code>
+            </div>
+            <div class="swatch orange">
+              <span>Hot orange</span><code>#FF794A / emphasis</code>
+            </div>
+            <div class="swatch paper">
+              <span>Off white</span><code>#F2F3EE / canvas</code>
+            </div>
+            <div class="swatch ink">
+              <span>Almost black</span><code>#202222 / text</code>
+            </div>
+          </div>
+        </div>
+        <div class="type-board">
+          <div>
+            <span class="caption">Barlow Condensed Bold / display</span>
+            <div class="type-sample display">TURN UP.<br />SPEND SMART.</div>
+            <p class="type-description">
+              Big, tightly set, and unmistakable. Headlines get the volume.
+            </p>
+          </div>
+          <div>
+            <span class="caption">Barlow Regular / interface</span>
+            <p class="body-sample">
+              The details should be the easy part. Clear dates, honest labels,
+              and prices you can compare at a glance.
+            </p>
+            <div class="numerals">$32.50 &nbsp; $35.00 &nbsp; 7:30 PM</div>
+            <p class="type-description" style="margin-top: 12px">
+              Tabular numbers keep every comparison lined up.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="study-section" id="interface">
+        <div class="section wrap">
+          <div class="section-head">
+            <h2>From “who’s on?”<br />to “we’re going.”</h2>
+            <p>
+              Three connected sketches. Browse a fictional lineup, choose a
+              listing, and try a simulated checkout. Every price and event below
+              is illustrative.
+            </p>
+          </div>
+          <div class="prototype">
+            <div class="prototype-nav">
+              <a
+                class="brand"
+                href="#interface"
+                aria-label="Seat Freak interface sketch"
+                >SEAT FREAK</a
+              >
+              <div class="step-tabs" role="tablist" aria-label="User flow">
+                <button
+                  id="tab-discover"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="discover"
+                  tabindex="0"
+                  data-step="discover"
+                >
+                  1. Discover</button
+                ><button
+                  id="tab-compare"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="compare"
+                  tabindex="-1"
+                  data-step="compare"
+                >
+                  2. Compare</button
+                ><button
+                  id="tab-checkout"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="checkout"
+                  tabindex="-1"
+                  data-step="checkout"
+                >
+                  3. Checkout
+                </button>
+              </div>
+            </div>
+            <div
+              class="screen"
+              id="discover"
+              role="tabpanel"
+              aria-labelledby="tab-discover"
+            >
+              <div class="screen-heading">
+                <div>
+                  <h3>Find your next night.</h3>
+                  <p>Live music, sports, and movies. All in the mix.</p>
+                </div>
+              </div>
+              <form class="search-form" id="search">
+                <label class="field"
+                  >Search events<input
+                    id="query"
+                    type="search"
+                    placeholder="Try Hollow Pines"
+                    autocomplete="off" /></label
+                ><label class="field"
+                  >Category<select id="category">
+                    <option value="all">All events</option>
+                    <option value="music">Music</option>
+                    <option value="sports">Sports</option>
+                    <option value="movies">Movies</option>
+                  </select></label
+                ><button class="btn" type="submit">
+                  Find events
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <circle cx="10.5" cy="10.5" r="6.5" />
+                    <path d="m16 16 5 5" />
+                  </svg>
+                </button>
+              </form>
+              <div class="results" id="results"></div>
+              <div id="no-results" class="state-preview" hidden>
+                <strong>No events match that search.</strong>
+                <p>Try another name or choose “All events.”</p>
+                <button class="back" id="clear-search">Clear filters</button>
+              </div>
+              <div class="result-meta">
+                <span id="result-count" role="status">3 demo events</span
+                ><span
+                  >Concept data · USD · listed prices, not verified checkout
+                  totals</span
+                >
+              </div>
+            </div>
+            <div
+              class="screen"
+              id="compare"
+              role="tabpanel"
+              aria-labelledby="tab-compare"
+              hidden
+            >
+              <div class="screen-heading">
+                <div>
+                  <h3 id="detail-title">Hollow Pines Live</h3>
+                  <p id="detail-date">
+                    Fri, Nov 20 · 7:30 PM · Moss Arts Center
+                  </p>
+                </div>
+                <button
+                  class="btn outline small"
+                  id="save"
+                  aria-pressed="false"
+                >
+                  Save event
+                </button>
+              </div>
+              <div class="detail-grid">
+                <div>
+                  <div class="detail-poster" id="detail-poster">
+                    <span class="caption" style="color: inherit"
+                      >SEAT FREAK / DEMO LINEUP</span
+                    >
+                    <div class="display" id="detail-art-title">
+                      HOLLOW<br />PINES
+                    </div>
+                    <span id="detail-art-footer">ONE NIGHT. LIVE.</span>
+                  </div>
+                  <div class="detail-info">
+                    <p id="detail-description">
+                      An intimate live set at Moss Arts Center. General
+                      admission.
+                    </p>
+                    <p>Illustrative event · availability is not live.</p>
+                  </div>
+                </div>
+                <div>
+                  <div class="comparison-title">
+                    <h4>Compare your options</h4>
+                    <span class="status">2 listings</span>
+                  </div>
+                  <fieldset class="seller-list" id="detail-sellers">
+                    <legend>Choose a listing</legend>
+                    <label class="seller-row"
+                      ><input
+                        type="radio"
+                        name="detail-seller"
+                        value="0"
+                        checked
+                      /><span class="seller-name"
+                        >Seller A<small
+                          >General admission · lowest listed price</small
+                        ></span
+                      ><span class="price" id="seller-a-price"
+                        >$32.50</span
+                      ></label
+                    ><label class="seller-row"
+                      ><input
+                        type="radio"
+                        name="detail-seller"
+                        value="1"
+                      /><span class="seller-name"
+                        >Seller B<small>General admission</small></span
+                      ><span class="price" id="seller-b-price"
+                        >$35.00</span
+                      ></label
+                    >
+                  </fieldset>
+                  <p class="fine">
+                    Prices are per ticket in USD. Seller fees are not verified.
+                    This prototype does not contact sellers or reserve tickets.
+                  </p>
+                  <button class="btn" id="to-checkout" style="margin-top: 24px">
+                    Continue to demo checkout
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M5 12h14m-6-6 6 6-6 6" />
+                    </svg>
+                  </button>
+                  <div class="toast" id="save-status" role="status"></div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="screen"
+              id="checkout"
+              role="tabpanel"
+              aria-labelledby="tab-checkout"
+              hidden
+            >
+              <div id="checkout-form">
+                <div class="screen-heading">
+                  <div>
+                    <h3>One good night, coming up.</h3>
+                    <p>Simulated checkout · no payment or reservation</p>
+                  </div>
+                </div>
+                <div class="checkout-grid">
+                  <div>
+                    <h4>Your tickets</h4>
+                    <p class="order-description" id="order-description">
+                      Hollow Pines Live<br />General admission · Seller A
+                    </p>
+                    <label class="field quantity"
+                      >Ticket quantity<select id="quantity">
+                        <option value="1">1 ticket</option>
+                        <option value="2" selected>2 tickets</option>
+                        <option value="3">3 tickets</option>
+                        <option value="4">4 tickets</option>
+                      </select></label
+                    >
+                    <p class="notice" style="margin-top: 26px">
+                      This is a design demo. Confirming creates an on-screen
+                      receipt only. No card details are needed.
+                    </p>
+                    <button
+                      class="back"
+                      id="back-compare"
+                      style="margin-top: 16px"
+                    >
+                      Back to seller comparison
+                    </button>
+                  </div>
+                  <div class="receipt">
+                    <h4>Order summary</h4>
+                    <dl>
+                      <div>
+                        <dt id="quantity-label">2 tickets × $32.50</dt>
+                        <dd id="subtotal">$65.00</dd>
+                      </div>
+                      <div>
+                        <dt>Currency</dt>
+                        <dd>USD</dd>
+                      </div>
+                      <div>
+                        <dt>Seller fees</dt>
+                        <dd>Not included in demo</dd>
+                      </div>
+                      <div class="total">
+                        <dt>Demo total</dt>
+                        <dd class="price" id="total">$65.00</dd>
+                      </div>
+                    </dl>
+                    <button class="btn" id="confirm">
+                      Confirm simulated order
+                    </button>
+                    <p class="fine">No charge. No real tickets issued.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="confirmation" id="confirmation" hidden tabindex="-1">
+                <div>
+                  <h3>You’re on the demo list.</h3>
+                  <p id="confirmation-copy">
+                    Your simulated order is confirmed.
+                  </p>
+                  <p style="font-size: 13px; margin-top: 12px">
+                    This receipt is illustrative. It is not valid for admission.
+                  </p>
+                  <button
+                    class="btn outline"
+                    id="restart"
+                    style="margin-top: 24px"
+                  >
+                    Explore another event
+                  </button>
+                </div>
+                <div class="ticket-code">
+                  <small>SIMULATED ORDER</small>SF—DEMO
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="section wrap" id="components">
+        <div class="section-head">
+          <h2>Personality outside.<br />Clarity inside.</h2>
+          <p>
+            Color brings the energy. The components do the work: obvious
+            actions, visible selection, and useful messages when a search comes
+            up short.
+          </p>
+        </div>
+        <div class="components">
+          <div class="component-block">
+            <h3>Actions with a hierarchy.</h3>
+            <p>
+              One main action at a time. Quiet secondary actions keep the next
+              step easy to find.
+            </p>
+            <div class="button-row">
+              <a class="btn" href="#interface">Explore events</a
+              ><button
+                class="btn outline"
+                id="sample-save"
+                aria-pressed="false"
+              >
+                Save event</button
+              ><button class="btn" disabled>Unavailable</button>
+            </div>
+            <p class="toast" id="sample-feedback" role="status"></p>
+            <p>
+              Voice: direct, helpful, a little excited.<br />“Choose your
+              tickets” beats “Proceed.”
+            </p>
+          </div>
+          <div class="component-block">
+            <h3>The less glamorous states.</h3>
+            <p>Show what happened, then give people a way forward.</p>
+            <div class="state-row" aria-label="Preview interface states">
+              <button aria-pressed="true" data-state="empty">Empty</button
+              ><button aria-pressed="false" data-state="loading">Loading</button
+              ><button aria-pressed="false" data-state="error">Error</button>
+            </div>
+            <div
+              class="state-preview"
+              id="state-preview"
+              data-state="empty"
+              role="status"
+            >
+              <strong>Nothing saved. Yet.</strong>
+              <p>Find something you like and save it for later.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="footer">
+      <div class="wrap">
+        <a class="brand" href="#">SEAT FREAK</a>
+        <p>
+          Brand & interface studies / v.01<br />Fictional examples. Real design
+          decisions.
+        </p>
+        <a href="#identity" style="font-size: 13px">Back to the toolkit</a>
+      </div>
+    </footer>
+    <script>
+      const events = [
+        {
+          name: "Hollow Pines Live",
+          art: ["HOLLOW", "PINES"],
+          category: "music",
+          date: "Fri, Nov 20 · 7:30 PM",
+          venue: "Moss Arts Center",
+          prices: [32.5, 35],
+          description:
+            "An intimate live set at Moss Arts Center. General admission.",
+          color: "blue",
+          footer: "ONE NIGHT. LIVE.",
+        },
+        {
+          name: "Rails vs. Sentinels",
+          art: ["RAILS VS.", "SENTINELS"],
+          category: "sports",
+          date: "Sat, Nov 21 · 6:00 PM",
+          venue: "Berglund Center",
+          prices: [15, 19],
+          description: "An evening game at Berglund Center. General admission.",
+          color: "orange",
+          footer: "BRING YOUR SIDE.",
+        },
+        {
+          name: "Midnight on Film",
+          art: ["MIDNIGHT", "ON FILM"],
+          category: "movies",
+          date: "Sun, Nov 22 · 8:00 PM",
+          venue: "Demo Cinema",
+          prices: [9, 12],
+          description:
+            "A fictional late-night screening at Demo Cinema. General admission.",
+          color: "dark",
+          footer: "THE BIG SCREEN CALLS.",
+        },
+      ];
+      let eventIndex = 0,
+        seller = 0,
+        saved = new Set();
+      const $ = (id) => document.getElementById(id);
+      const money = (n) => "$" + n.toFixed(2);
+      const arrow =
+        '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+      function drawResults() {
+        const q = $("query").value.trim().toLowerCase(),
+          category = $("category").value;
+        let count = 0;
+        $("results").replaceChildren();
+        events.forEach((event, index) => {
+          if (
+            !event.name.toLowerCase().includes(q) ||
+            (category !== "all" && event.category !== category)
+          )
+            return;
+          count++;
+          const item = document.createElement("article");
+          item.className = "event-item";
+          item.innerHTML = `<div class="event-art ${event.color === "orange" ? "orange-art" : event.color === "dark" ? "dark-art" : ""}"><div class="art-info"><span>${event.category.toUpperCase()}</span><span>SF / DEMO</span></div><div class="display">${event.art.join("<br>")}</div><div class="art-info"><span>NOV ${20 + index}</span><span>ILLUSTRATIVE</span></div></div><h4>${event.name}</h4><p>${event.date}<br>${event.venue}</p><div class="event-action"><strong>${money(event.prices[0])} <small>from</small></strong><button class="btn small" data-event="${index}" aria-label="Compare prices for ${event.name}">Compare ${arrow}</button></div>`;
+          $("results").append(item);
+        });
+        $("no-results").hidden = count !== 0;
+        $("result-count").textContent =
+          count + " demo event" + (count === 1 ? "" : "s");
+      }
+      function step(name, focus = false) {
+        document
+          .querySelectorAll("[role=tabpanel]")
+          .forEach((p) => (p.hidden = p.id !== name));
+        document.querySelectorAll("[data-step]").forEach((b) => {
+          const active = b.dataset.step === name;
+          b.setAttribute("aria-selected", active);
+          b.tabIndex = active ? 0 : -1;
+        });
+        if (name === "checkout") updateCheckout();
+        if (focus) {
+          $("tab-" + name).focus();
+          $("interface").scrollIntoView({
+            block: "start",
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "instant"
+              : "smooth",
+          });
+        }
+      }
+      function choose(index) {
+        eventIndex = index;
+        seller = 0;
+        const e = events[index];
+        $("detail-title").textContent = e.name;
+        $("detail-date").textContent = e.date + " · " + e.venue;
+        $("detail-description").textContent = e.description;
+        $("detail-art-title").replaceChildren();
+        e.art.forEach((line, i) => {
+          if (i) $("detail-art-title").append(document.createElement("br"));
+          $("detail-art-title").append(line);
+        });
+        $("detail-art-footer").textContent = e.footer;
+        $("detail-poster").style.background =
+          e.color === "orange"
+            ? "var(--orange)"
+            : e.color === "dark"
+              ? "var(--ink)"
+              : "var(--blue)";
+        $("detail-poster").style.color =
+          e.color === "orange" ? "var(--ink)" : "var(--paper)";
+        $("seller-a-price").textContent = money(e.prices[0]);
+        $("seller-b-price").textContent = money(e.prices[1]);
+        document.querySelector('[name=detail-seller][value="0"]').checked =
+          true;
+        updateSave();
+        $("checkout-form").hidden = false;
+        $("confirmation").hidden = true;
+      }
+      function updateSave() {
+        const isSaved = saved.has(eventIndex);
+        $("save").textContent = isSaved ? "Event saved" : "Save event";
+        $("save").setAttribute("aria-pressed", isSaved);
+        $("save-status").textContent = "";
+      }
+      function updateCheckout() {
+        const e = events[eventIndex],
+          qty = Number($("quantity").value),
+          price = e.prices[seller];
+        $("order-description").replaceChildren(
+          e.name,
+          document.createElement("br"),
+          "General admission · Seller " + (seller === 0 ? "A" : "B"),
+        );
+        $("quantity-label").textContent =
+          qty + " ticket" + (qty === 1 ? "" : "s") + " × " + money(price);
+        $("subtotal").textContent = money(qty * price);
+        $("total").textContent = money(qty * price);
+      }
+      document.querySelectorAll("[data-step]").forEach((b) => {
+        b.addEventListener("click", () => step(b.dataset.step));
+        b.addEventListener("keydown", (e) => {
+          const tabs = [...document.querySelectorAll("[data-step]")];
+          let i = tabs.indexOf(b);
+          if (e.key === "ArrowRight") i = (i + 1) % tabs.length;
+          else if (e.key === "ArrowLeft")
+            i = (i + tabs.length - 1) % tabs.length;
+          else if (e.key === "Home") i = 0;
+          else if (e.key === "End") i = tabs.length - 1;
+          else return;
+          e.preventDefault();
+          step(tabs[i].dataset.step);
+          tabs[i].focus();
+        });
+      });
+      $("search").addEventListener("submit", (e) => {
+        e.preventDefault();
+        drawResults();
+      });
+      $("category").addEventListener("change", drawResults);
+      $("clear-search").addEventListener("click", () => {
+        $("query").value = "";
+        $("category").value = "all";
+        drawResults();
+        $("query").focus();
+      });
+      $("results").addEventListener("click", (e) => {
+        const button = e.target.closest("[data-event]");
+        if (button) {
+          choose(Number(button.dataset.event));
+          step("compare", true);
+        }
+      });
+      $("detail-sellers").addEventListener("change", (e) => {
+        seller = Number(e.target.value);
+        updateCheckout();
+      });
+      $("hero-sellers").addEventListener("change", (e) => {
+        $("hero-continue").firstChild.textContent =
+          "Choose " + money(Number(e.target.value)) + " ticket ";
+      });
+      $("hero-continue").addEventListener("click", () => {
+        choose(0);
+        seller =
+          document.querySelector("[name=hero-seller]:checked").value === "32.50"
+            ? 0
+            : 1;
+        document.querySelector(
+          '[name=detail-seller][value="' + seller + '"]',
+        ).checked = true;
+        step("compare", true);
+      });
+      $("to-checkout").addEventListener("click", () => step("checkout", true));
+      $("back-compare").addEventListener("click", () => step("compare", true));
+      $("quantity").addEventListener("change", updateCheckout);
+      $("save").addEventListener("click", () => {
+        if (saved.has(eventIndex)) saved.delete(eventIndex);
+        else saved.add(eventIndex);
+        updateSave();
+        $("save-status").textContent = saved.has(eventIndex)
+          ? "Saved for this preview session."
+          : "Removed from saved events.";
+      });
+      $("confirm").addEventListener("click", () => {
+        const e = events[eventIndex],
+          qty = Number($("quantity").value);
+        $("confirmation-copy").textContent =
+          qty +
+          " ticket" +
+          (qty === 1 ? "" : "s") +
+          " for " +
+          e.name +
+          " · Seller " +
+          (seller === 0 ? "A" : "B") +
+          " · " +
+          money(qty * e.prices[seller]) +
+          " USD.";
+        $("checkout-form").hidden = true;
+        $("confirmation").hidden = false;
+        $("confirmation").focus();
+      });
+      $("restart").addEventListener("click", () => {
+        $("checkout-form").hidden = false;
+        $("confirmation").hidden = true;
+        step("discover", true);
+      });
+      $("sample-save").addEventListener("click", (e) => {
+        const active = e.target.getAttribute("aria-pressed") !== "true";
+        e.target.setAttribute("aria-pressed", active);
+        e.target.textContent = active ? "Event saved" : "Save event";
+        $("sample-feedback").textContent = active
+          ? "Saved state preview."
+          : "Default state preview.";
+      });
+      const states = {
+        empty: [
+          "Nothing saved. Yet.",
+          "Find something you like and save it for later.",
+        ],
+        loading: [
+          "Finding your options.",
+          "We’re checking the available listings.",
+        ],
+        error: [
+          "We couldn’t load these tickets.",
+          "Check your connection and try again. Your selection is still here.",
+        ],
+      };
+      document.querySelectorAll("button[data-state]").forEach((b) =>
+        b.addEventListener("click", () => {
+          document
+            .querySelectorAll("button[data-state]")
+            .forEach((x) => x.setAttribute("aria-pressed", x === b));
+          const state = b.dataset.state;
+          $("state-preview").dataset.state = state;
+          $("state-preview").replaceChildren();
+          const title = document.createElement("strong"),
+            copy = document.createElement("p");
+          title.textContent = states[state][0];
+          copy.textContent = states[state][1];
+          $("state-preview").append(title, copy);
+        }),
+      );
+      drawResults();
+      choose(0);
+    </script>
+  </body>
+</html>

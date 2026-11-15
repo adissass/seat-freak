@@ -24,6 +24,7 @@ dist/
 build/
 coverage/
 .next/
+*.tsbuildinfo
 
 # Local databases, logs and temporary files
 *.log
@@ -32,6 +33,9 @@ coverage/
 tmp/
 temp/
 
+# Local design-tool state and captures
+.impeccable/
+
 # Load test output
 loadtest/results/
 
@@ -39,3 +43,7 @@ loadtest/results/
 .coverage
 .coverage.*
 htmlcov/
+
+# Browser test output
+frontend/test-results/
+frontend/playwright-report/
