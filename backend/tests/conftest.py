@@ -1,6 +1,8 @@
 import os
+import secrets
 
 os.environ["SEATFREAK_ENV_FILE"] = ""
+os.environ["JWT_SECRET"] = secrets.token_urlsafe(48)
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta

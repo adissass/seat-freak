@@ -2,9 +2,11 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api import admin, alerts, auth, cheapest, events, movies, orders, watchlist
+from backend.config import checked_jwt_secret, get_settings
 
 
 def create_app() -> FastAPI:
+    checked_jwt_secret(get_settings().jwt_secret)
     app = FastAPI(
         title="Seat Freak API",
         description="Find, compare and track cheap tickets for live events and movies.",

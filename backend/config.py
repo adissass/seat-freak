@@ -8,6 +8,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
 MOVIEGLU_FIELDS = ("api_key", "client", "authorization", "territory", "geolocation")
+MIN_JWT_SECRET_LENGTH = 32
+PLACEHOLDER_JWT_SECRETS = {"change-me", "changeme", "change_me", "secret", "jwt-secret", "your-secret-key", "supersecret"}
+JWT_SECRET_HELP = (
+    "JWT_SECRET must be a random value of at least 32 characters, not a placeholder. "
+    "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\" and put it in your .env file."
+)
+
+
+class InsecureSecretError(RuntimeError):
+    pass
+
+
+def checked_jwt_secret(secret: str) -> str:
+    if secret.strip().lower() in PLACEHOLDER_JWT_SECRETS or len(secret.strip()) < MIN_JWT_SECRET_LENGTH:
+        raise InsecureSecretError(JWT_SECRET_HELP)
+    return secret
 
 
 def env_files() -> tuple[Path, ...] | None:
@@ -28,7 +44,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://seatfreak:seatfreak@localhost:5433/seatfreak"
     test_database_url: str = "postgresql+psycopg://seatfreak:seatfreak@localhost:5433/seatfreak_test"
 
-    jwt_secret: str = "change-me"
+    jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24
 
