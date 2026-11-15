@@ -6,10 +6,11 @@ from sqlalchemy import select
 from backend.api import admin as admin_api
 from backend.clients.types import Area
 from backend.main import app
-from backend.models import Order, PriceAlert, SavedItem, TicketListing
+from backend.models import Event, Order, PriceAlert, SavedItem, TicketListing, current_listings
 from backend.services.alerts import evaluate_alerts
 from backend.tests import factories
 from backend.tests.api.conftest import auth
+from backend.tests.test_sync import FakeEventSource, make_clients, run, tm_event
 
 
 @pytest.fixture
@@ -177,6 +178,19 @@ class TestOrders:
         db.flush()
         game_listing = current_listing(db, catalog["game"])
         assert client.post("/api/orders", headers=headers, json={"listing_id": game_listing.id, "quantity": 1}).status_code == 409
+
+    def test_checkout_follows_the_reconciled_event_status(self, client, db, session_factory, headers):
+        source = FakeEventSource("ticketmaster", [tm_event()])
+        run(session_factory, make_clients(source), include_movies=False)
+
+        def order_after(status):
+            source.events = [tm_event(status=status)]
+            run(session_factory, make_clients(source), include_movies=False, force=True)
+            db.expire_all()
+            listing = db.scalar(select(current_listings.c.id).where(current_listings.c.event_id == db.scalar(select(Event.id))))
+            return client.post("/api/orders", headers=headers, json={"listing_id": listing, "quantity": 1}).status_code
+
+        assert [order_after(s) for s in ("cancelled", "scheduled")] == [409, 201]
 
     def test_time_tba_event_today_can_be_ordered_and_alerted(self, client, db, headers, catalog, now):
         midnight = now.replace(hour=0, minute=0, second=0)
