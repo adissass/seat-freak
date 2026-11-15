@@ -1,19 +1,21 @@
 # Seat Freak
 
-A ticket booking platform for movies, concerts, and sports events, developed for **CS4604: Database Management Systems** at Virginia Tech.
+Find, compare and track cheap tickets for live events (concerts, sports, theatre) and movies. Developed for **CS4604: Database Management Systems** at Virginia Tech.
+
+Event data comes from Ticketmaster and SeatGeek, movie data from TMDB and MovieGlu. Everything is cached in PostgreSQL, and the API reads only from the database. Purchases are simulated orders; real purchases link out to the seller.
 
 ## Stack
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui
-- **Backend:** Flask, SQLAlchemy, Flask-Migrate
-- **Database:** PostgreSQL
-- **API:** REST with JSON
+- **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, httpx
+- **Database:** PostgreSQL 16 (Docker)
+- **API:** REST with JSON, OpenAPI docs at `/api/docs`
 
 ## Run locally
 
 ### Requirements
 
-Install Git, Node.js (LTS), Python 3.11+, and PostgreSQL.
+Git, Docker, Python 3.12+ and Node.js (LTS).
 
 ### Get the code
 
@@ -22,74 +24,118 @@ git clone https://github.com/adissass/seat-freak.git
 cd seat-freak
 ```
 
-Run the remaining commands from the `seat-freak` repository root unless noted.
+Run the remaining commands from the repository root.
 
-### Configure PostgreSQL
-
-Create a local role and database if you have not already:
+### Configure
 
 ```bash
-createuser --pwprompt seat_freak
-createdb --owner=seat_freak seat_freak
+cp .env.example .env
 ```
 
-Copy `.env.example` to `.env` and set `DATABASE_URL` to a SQLAlchemy URL. Use the password you chose for the PostgreSQL role:
+The defaults match the Docker database. API keys are optional: a source with no key is skipped with a warning, and the seed data makes the app usable without any keys. Keep `.env` local and never commit it.
 
-```env
-DATABASE_URL=postgresql+psycopg://seat_freak:<your-password>@localhost:5432/seat_freak
+### Start PostgreSQL
+
+```bash
+docker compose up -d db
 ```
 
-If the password contains URL-reserved characters such as `@`, encode them in the URL. Keep `.env` local; never commit passwords, API keys, or other secrets.
+This runs Postgres 16 on `localhost:5433` (user, password and database are all `seatfreak`).
 
 ### Install dependencies
 
-Create the backend environment and install its dependencies:
-
 ```bash
-python3 -m venv .venv
-./.venv/bin/python -m pip install -r backend/requirements.txt
-```
-
-Install the frontend dependencies:
-
-```bash
+python3 -m venv backend/.venv
+backend/.venv/bin/pip install -r backend/requirements.txt
 npm --prefix frontend ci
 ```
 
+### Create the schema and load demo data
+
+```bash
+backend/.venv/bin/alembic upgrade head
+backend/.venv/bin/python -m backend.cli seed            # add --reset to wipe and reseed
+backend/.venv/bin/python -m database.seeds.bulk --events 10000   # optional: synthetic volume data
+```
+
+The seed adds 6 users, 5 real Blacksburg/Roanoke venues with fictional events and price history, 5 movies, and 3 local theaters with a week of showtimes. Seed prices are estimates and are labeled with source `seed`.
+
+| Demo login | Password |
+|---|---|
+| `demo@example.com` | `password123` |
+| `admin@example.com` (admin) | `admin12345` |
+
 ### Start the app
 
-In one terminal, start Flask:
+```bash
+backend/.venv/bin/uvicorn backend.main:app --reload     # API on http://127.0.0.1:8000
+npm --prefix frontend run dev                          # in another terminal
+```
+
+- Interactive API docs: http://127.0.0.1:8000/api/docs
+- Health check: http://127.0.0.1:8000/api/health returns `{"status":"ok"}`
+
+### Pull live data
 
 ```bash
-./.venv/bin/python -m flask --app backend run --debug
+backend/.venv/bin/python -m backend.cli sync                          # Blacksburg, 50-mile radius (covers Roanoke)
+backend/.venv/bin/python -m backend.cli sync --city Richmond --state VA
+backend/.venv/bin/python -m backend.cli sync --events-only --force    # ignore the cache TTL
 ```
 
-In another terminal, start Vite:
+An admin can also trigger a sync with `POST /api/admin/sync` and check its progress with `GET /api/admin/sync-runs`.
+
+Freshness rules:
+- Events and showtimes are re-fetched after 6 hours, TMDB "now playing" after 24 hours, and per-movie metadata after 7 days.
+- Every attempt is logged in `sync_runs`.
+- MovieGlu evaluation keys only return sandbox data, so `MOVIEGLU_TERRITORY` / `MOVIEGLU_GEOLOCATION` default to the sandbox values (`XX`, `-22.0;14.0`).
+
+| Variable | Where to get it |
+|---|---|
+| `TICKETMASTER_API_KEY` | developer.ticketmaster.com (5,000 calls/day, 5 req/s) |
+| `SEATGEEK_CLIENT_ID`, `SEATGEEK_CLIENT_SECRET` | seatgeek.com/account/develop |
+| `TMDB_TOKEN` | themoviedb.org → Settings → API → "API Read Access Token" |
+| `MOVIEGLU_API_KEY`, `MOVIEGLU_CLIENT`, `MOVIEGLU_AUTHORIZATION` | developer.movieglu.com |
+
+### Run the tests
 
 ```bash
-npm --prefix frontend run dev
+backend/.venv/bin/python -m pytest                       # full suite with the 100% line + branch coverage gate
+backend/.venv/bin/python -m pytest --no-cov backend/tests/test_sync.py   # a subset, skipping the gate
 ```
 
-Open the URL printed by Vite. The Flask health endpoint is `http://127.0.0.1:5000/api/health` and should return `{"status":"ok"}`.
+The tests need the Docker database running. They rebuild a separate `seatfreak_test` database from the migrations on every run, and each test runs inside a transaction that is rolled back. External APIs are mocked. Coverage is configured in `pyproject.toml` (`fail_under = 100`, branch coverage on).
 
-### Check the database connection
+| Suite | Covers |
+|---|---|
+| `backend/tests/test_*.py` | models and constraints, seed, API clients (retries, timeouts, malformed payloads), matching, sync, CLI |
+| `backend/tests/api/` | every endpoint: auth, validation (422), not found (404), other users' data (404), admin-only (403) |
+| `backend/tests/stress/test_edge_cases.py` | boundary and hostile input on every endpoint (ids at the bigint limit, NUL bytes, unicode, paging limits, lat/lon extremes, far dates) |
+| `backend/tests/stress/test_concurrency.py` | simultaneous watchlist adds, alerts, orders, registrations, search fallbacks and syncs against a real uvicorn server |
+| `backend/tests/stress/test_volume.py` | 3,000-event sync (and idempotent re-sync), search latency and index usage with 10k events |
 
-The health endpoint confirms Flask is running but does not query PostgreSQL. Open the Flask shell:
+A Locust load test for the search, cheapest and detail endpoints is in [`loadtest/`](loadtest/README.md).
 
-```bash
-./.venv/bin/python -m flask --app backend shell
-```
+## API overview
 
-At the Python prompt, run:
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /api/auth/register`, `POST /api/auth/login` (JWT), `GET /api/auth/me` |
+| Events | `GET /api/events` (q, city, state, start, end, category, max_price, sort=date\|price), `GET /api/events/{id}` (sources and price history) |
+| Movies | `GET /api/movies` (q, genre), `GET /api/movies/{id}`, `GET /api/movies/{id}/showtimes` (lat/lon or zip, radius_miles, day) |
+| Cheapest | `GET /api/cheapest/events/{id}`, `GET /api/cheapest/movies/{id}` |
+| Watchlist | `GET`/`POST /api/watchlist`, `DELETE /api/watchlist/{id}` |
+| Price alerts | `GET`/`POST /api/alerts`, `POST /api/alerts/{id}/reset`, `DELETE /api/alerts/{id}` |
+| Orders | `GET`/`POST /api/orders` |
+| Admin | `POST /api/admin/sync`, `GET /api/admin/sync-runs` |
 
-```python
-from sqlalchemy import text
-from backend import db
+Price alerts are checked after every sync and when an alert is created. Triggered alerts show up in `GET /api/alerts?triggered=true`.
 
-db.session.execute(text("SELECT 1")).scalar_one()
-```
+## Database
 
-It should return `1`. Type `exit()` to leave the shell.
+- [`docs/schema.md`](docs/schema.md): ER diagram and design decisions (cross-source matching, append-only price history, normalization)
+- [`database/schema.sql`](database/schema.sql): plain SQL export. Regenerate it with `python -m backend.cli export-schema --docker seatfreak-db`
+- [`docs/queries.sql`](docs/queries.sql): showcase queries (cheapest per category, price drops, most-saved, cross-source comparison…)
 
 ## Project workflow
 
@@ -106,18 +152,27 @@ Use `feature/`, `fix/`, `docs/`, or `chore/` prefixes and include the Issue numb
 ## Repository layout
 
 ```text
-frontend/              React + TypeScript app
-backend/               Flask app and SQLAlchemy setup
-database/migrations/   Flask-Migrate/Alembic migrations
-database/seeds/        Reproducible sample data
-docs/design/           Approved database design documents
-.github/               GitHub templates and workflows
-.env.example           Local configuration template
+frontend/                React + TypeScript app
+backend/
+  main.py                FastAPI app
+  api/                   Route handlers
+  models/                SQLAlchemy models
+  schemas/               Pydantic request/response models
+  clients/               Ticketmaster, SeatGeek, TMDB, MovieGlu clients (shared throttle/retry base)
+  sync/                  Sync job, cross-source matching rules
+  services/              Auth, queries, price-alert evaluation
+  cli.py                 sync / seed / export-schema commands
+  tests/
+database/migrations/     Alembic migrations
+database/seeds/          Demo data script
+database/schema.sql      Exported schema
+docs/                    Schema documentation and showcase SQL
+loadtest/                Locust load test
+docker-compose.yml       Local PostgreSQL
+.env.example             Configuration template
 ```
-
-PostgreSQL is the project database. Keep schema changes reproducible in migrations, seed scripts in `database/seeds/`, and document changes to the agreed design. See [Issue #2](https://github.com/adissass/seat-freak/issues/2) for the initial database implementation. The current app is a starter scaffold; booking features and database models are not implemented yet.
 
 ## Links
 
 - [GitHub Issues](https://github.com/adissass/seat-freak/issues) · [Pull requests](https://github.com/adissass/seat-freak/pulls)
-- [React](https://react.dev/) · [Flask](https://flask.palletsprojects.com/) · [PostgreSQL](https://www.postgresql.org/docs/)
+- [React](https://react.dev/) · [FastAPI](https://fastapi.tiangolo.com/) · [SQLAlchemy](https://docs.sqlalchemy.org/) · [Alembic](https://alembic.sqlalchemy.org/) · [PostgreSQL](https://www.postgresql.org/docs/)

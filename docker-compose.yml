@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    container_name: seatfreak-db
+    environment:
+      POSTGRES_USER: seatfreak
+      POSTGRES_PASSWORD: seatfreak
+      POSTGRES_DB: seatfreak
+    ports:
+      - "5433:5432"
+    volumes:
+      - seatfreak-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seatfreak -d seatfreak"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  seatfreak-pgdata:

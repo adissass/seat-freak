@@ -31,3 +31,14 @@ coverage/
 *.sqlite3
 tmp/
 temp/
+.venv/
+.env
+__pycache__/
+
+# Load test output
+loadtest/results/
+
+# Coverage
+.coverage
+.coverage.*
+htmlcov/

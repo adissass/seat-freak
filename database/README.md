@@ -1,6 +1,7 @@
 # Database
 
-Schema migrations are managed with Flask-Migrate/Alembic. After the first
-SQLAlchemy models are added, run `flask --app backend db init` from the
-repository root. Flask-Migrate creates `database/migrations/` for the generated
-migration files.
+- `migrations/`: Alembic migrations (config in `/alembic.ini`). Apply with `backend/.venv/bin/alembic upgrade head`. After changing models, run `alembic revision --autogenerate -m "..."`, review the result, and run `alembic check`.
+- `seeds/seed.py`: demo data (`python -m backend.cli seed [--reset]`).
+- `schema.sql`: plain SQL export of the current schema plus the `sources` reference rows, regenerated with `python -m backend.cli export-schema --docker seatfreak-db`.
+
+See [`docs/schema.md`](../docs/schema.md) for the ER diagram and design notes.
