@@ -95,9 +95,20 @@ These came from code review, not an independently rerun full backend suite.
 Each ticket includes reproduction steps and regression-test acceptance criteria;
 reproduce the behavior before applying a fix.
 
+## November 15, 2026 — Frontend baseline published
+
+- Committed the frontend baseline as `402a9c8` and pushed
+  `feature/frontend-baseline`.
+- Opened [PR #11](https://github.com/adissass/seat-freak/pull/11) targeting `main`.
+  It includes the reusable components, mock event flow, browser tests, and
+  project/design documentation.
+- The foundation is now available on GitHub. The movie frontend milestone is
+  [#10](https://github.com/adissass/seat-freak/issues/10); start from the merged
+  baseline or explicitly base its branch on the published frontend commits.
+
 ## Next handoff
 
-- Review and commit the frontend baseline, then open its PR.
+- Review and merge the frontend baseline in PR #11.
 - Complete the focused backend fixes and verify them against PostgreSQL.
 - Agree on API response shapes and connect the frontend to the application seed.
 - Resolve authentication, live availability, and persisted order/saved-item
