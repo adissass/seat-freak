@@ -39,6 +39,9 @@ The shadcn controls are source files in this repo. Use their variants instead of
 restyling each screen. Build product components by composing those controls;
 the component gallery uses the same components as the browsing flow.
 
+The proposed integration decisions and endpoint examples are in
+[the frontend API contract](../docs/frontend-api-contract.md).
+
 Backend integration is deliberately pending. When the contract is stable,
 replace the fixture reads with an API layer that maps responses to the UI
 types; confirm pricing, authentication, availability, and order behavior then.

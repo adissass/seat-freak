@@ -5,6 +5,7 @@ from sqlalchemy import ColumnElement, Select, func, literal, or_, select, true, 
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, aliased
 
+from backend.config import get_settings
 from backend.db import contains
 from backend.models import Category, Event, Movie, Showtime, Theater, Venue, current_listings
 from backend.models.events import LONGEST_LOCAL_DAY
@@ -53,6 +54,7 @@ def event_summary(row) -> EventSummary:
     event = row.Event
     return EventSummary(
         id=event.id, name=event.name, starts_at=event.starts_at, time_tba=event.time_tba, status=event.status,
+        timezone=event.timezone,
         category=row.category, parent_category=row.parent_category, venue_name=row.venue_name,
         city=row.city, state=row.state, image_url=event.image_url,
         cheapest_price=row.min_price, currency=row.currency, cheapest_source=row.source_code,
@@ -187,7 +189,7 @@ def find_showtimes(
     return [
         ShowtimeOut(
             showtime_id=r.Showtime.id, movie_id=r.Showtime.movie_id, movie_title=r.title,
-            starts_at=r.Showtime.starts_at, format=r.Showtime.format,
+            starts_at=r.Showtime.starts_at, format=r.Showtime.format, timezone=get_settings().local_timezone,
             theater=TheaterOut.model_validate(r.Theater),
             distance_miles=round(r.distance, 2) if r.distance is not None else None,
             price=price_out(r) if r.id is not None else None, booking_url=r.Showtime.booking_url,
