@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -27,11 +28,23 @@ class SourceResult:
     message: str | None = None
 
 
+def coverage(area: Area) -> dict:
+    """The geographic coverage a run is keyed by: label, rounded coordinates (if any) and radius."""
+    lat, lon = (round(Decimal(repr(c)), 6) for c in (area.latitude, area.longitude)) if area.has_coordinates else (None, None)
+    return {"area": area.label, "latitude": lat, "longitude": lon, "radius_miles": area.radius_miles}
+
+
 def is_fresh(session: Session, source: str, area: Area, ttl: timedelta, now: datetime) -> bool:
+    """A successful run is reused only for the same label, coordinates and radius; runs logged before
+    coverage was recorded (radius_miles NULL) never match."""
+    key = coverage(area)
     last_ok = session.scalar(
         select(func.max(SyncRun.finished_at)).where(
             SyncRun.source_code == source,
-            func.lower(SyncRun.area) == area.label.lower(),
+            func.lower(SyncRun.area) == key["area"].lower(),
+            SyncRun.latitude.is_not_distinct_from(key["latitude"]),
+            SyncRun.longitude.is_not_distinct_from(key["longitude"]),
+            SyncRun.radius_miles == key["radius_miles"],
             SyncRun.status == "ok",
         )
     )
@@ -55,7 +68,7 @@ def run_source(
         if not force and is_fresh(session, source, area, ttl, now):
             return _record(session, source, area, now, "skipped", 0, "cache is fresh")
 
-        run = SyncRun(source_code=source, area=area.label, started_at=now, status="running")
+        run = SyncRun(source_code=source, **coverage(area), started_at=now, status="running")
         session.add(run)
         session.commit()
         try:
@@ -74,7 +87,7 @@ def run_source(
 
 
 def _record(session: Session, source: str, area: Area, now: datetime, status: str, items: int, message: str) -> SourceResult:
-    session.add(SyncRun(source_code=source, area=area.label, started_at=now, finished_at=now,
+    session.add(SyncRun(source_code=source, **coverage(area), started_at=now, finished_at=now,
                         status=status, items_upserted=items, message=message))
     session.commit()
     return SourceResult(source, status, items, message)

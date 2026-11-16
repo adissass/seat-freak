@@ -107,6 +107,9 @@ class SyncRun(Base):
     id: Mapped[bigint_pk]
     source_code: Mapped[str] = mapped_column(ForeignKey("sources.code"), nullable=False)
     area: Mapped[str] = mapped_column(String(150), nullable=False)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    radius_miles: Mapped[int | None] = mapped_column(Integer)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="running")
