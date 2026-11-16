@@ -5,12 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text, update
 
 from backend.api.movies import get_movie_client
 from backend.clients.types import MovieData
 from backend.main import app
 from backend.models import Event, EventSource, Movie, Order, PriceAlert, SavedItem, TicketListing, User
+from backend.services.alerts import evaluate_alerts
 from backend.services.tokens import create_access_token
 from backend.sync.runner import sync_area
 from backend.tests import factories
@@ -121,3 +122,38 @@ def test_concurrent_syncs_from_two_sources_do_not_duplicate_events(committed):
         t.join()
     assert count(committed, Event) == 1
     assert count(committed, EventSource) == 2
+
+
+def waiting_for_lock(factory, pid: int) -> bool:
+    with factory() as probe:
+        return bool(probe.scalar(text("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :pid"), {"pid": pid}))
+
+
+def wait_until_blocked(factory, pid: int) -> None:
+    assert any(waiting_for_lock(factory, pid) or time.sleep(0.02) for _ in range(500)), "evaluation never waited for the pause"
+
+
+def test_pause_committed_during_alert_evaluation_wins(committed, world):
+    with committed() as db:
+        alert = PriceAlert(user_id=world["user_id"], event_id=world["event_id"], target_price=30)
+        db.add(alert)
+        db.commit()
+        alert_id = alert.id
+    with committed() as pauser, committed() as evaluator:
+        pauser.execute(update(PriceAlert).where(PriceAlert.id == alert_id).values(is_active=False))
+        pid = evaluator.scalar(text("SELECT pg_backend_pid()"))
+        triggered: list[int] = []
+
+        def evaluate():
+            triggered.extend(evaluate_alerts(evaluator))
+            evaluator.commit()
+
+        thread = threading.Thread(target=evaluate)
+        thread.start()
+        wait_until_blocked(committed, pid)
+        pauser.commit()
+        thread.join(timeout=10)
+    assert triggered == []
+    with committed() as db:
+        alert = db.get(PriceAlert, alert_id)
+        assert (alert.is_active, alert.triggered_at, alert.triggered_listing_id) == (False, None, None)
