@@ -483,6 +483,9 @@ CREATE TABLE public.sync_runs (
     status character varying(16) DEFAULT 'running'::character varying NOT NULL,
     items_upserted integer DEFAULT 0 NOT NULL,
     message text,
+    latitude numeric(9,6),
+    longitude numeric(9,6),
+    radius_miles integer,
     CONSTRAINT ck_sync_runs_finished_after_start CHECK (((finished_at IS NULL) OR (finished_at >= started_at))),
     CONSTRAINT ck_sync_runs_items_nonneg CHECK ((items_upserted >= 0)),
     CONSTRAINT ck_sync_runs_status_valid CHECK (((status)::text = ANY ((ARRAY['running'::character varying, 'ok'::character varying, 'skipped'::character varying, 'failed'::character varying])::text[])))
