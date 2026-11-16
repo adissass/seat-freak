@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -7,6 +8,7 @@ from backend.api.movies import get_movie_client
 from backend.clients import SourceError
 from backend.clients.tmdb import TMDBClient
 from backend.clients.types import MovieData
+from backend.config import get_settings
 from backend.main import app
 from backend.models import Movie
 from backend.services.queries import event_summaries
@@ -230,7 +232,7 @@ class TestMovies:
         assert {s["theater"]["name"] for s in shows} == {"Grandin Theatre"}
         assert client.get(f"/api/movies/{movie_id}/showtimes", params={"zip": "24099"}).status_code == 200
         assert client.get(f"/api/movies/{movie_id}/showtimes", params={"zip": "90210"}).status_code == 422
-        day = catalog["near_late"].starts_at.astimezone(catalog["near_late"].starts_at.tzinfo).date()
+        day = catalog["near_late"].starts_at.astimezone(ZoneInfo(get_settings().local_timezone)).date()
         by_day = client.get(f"/api/movies/{movie_id}/showtimes", params={"day": day.isoformat()}).json()
         assert catalog["near_late"].id in [s["showtime_id"] for s in by_day]
 
