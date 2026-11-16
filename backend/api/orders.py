@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.api.deps import DB, CurrentUser
 from backend.api.watchlist import get_owned
-from backend.models import Event, Order, Showtime, TicketListing, current_listings
+from backend.models import Event, EventSource, Order, Showtime, TicketListing, current_listings
+from backend.models.events import UNAVAILABLE_SALE_STATUSES
 from backend.schemas.activity import OrderIn, OrderOut
 from backend.schemas.common import PathId
 
@@ -51,6 +52,8 @@ def create_order(body: OrderIn, user: CurrentUser, db: DB) -> OrderOut:
         event = db.get(Event, listing.event_id)
         if event.status == "cancelled" or _started(db, listing):
             raise HTTPException(409, "This event is no longer available")
+        if not _seller_available(db, listing):
+            raise HTTPException(409, "This seller is no longer selling tickets for this event")
     elif _started(db, listing):
         raise HTTPException(409, "This showtime has already started")
     order = Order(user_id=user.id, listing_id=listing.id, quantity=body.quantity,
@@ -70,6 +73,13 @@ def cancel_order(order_id: PathId, user: CurrentUser, db: DB) -> OrderOut:
     order.status = "cancelled"
     db.commit()
     return _out(db.scalar(_query().where(Order.id == order.id).execution_options(populate_existing=True)))
+
+
+def _seller_available(db: Session, listing: TicketListing) -> bool:
+    statuses = db.scalars(select(EventSource.sale_status).where(
+        EventSource.event_id == listing.event_id, EventSource.source_code == listing.source_code,
+    )).all()
+    return not statuses or any(s not in UNAVAILABLE_SALE_STATUSES for s in statuses)
 
 
 def _started(db: Session, listing: TicketListing) -> bool:
