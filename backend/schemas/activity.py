@@ -50,6 +50,8 @@ class OrderIn(BaseModel):
 
 
 class OrderOut(BaseModel):
+    timezone: str | None = None
+    time_tba: bool = False
     id: int
     listing_id: int
     item_type: Literal["event", "showtime"]

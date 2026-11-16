@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.api.deps import DB, CurrentUser
 from backend.api.watchlist import get_owned
+from backend.config import get_settings
 from backend.models import Event, EventSource, Order, Showtime, TicketListing, current_listings
 from backend.models.events import UNAVAILABLE_SALE_STATUSES
 from backend.schemas.activity import OrderIn, OrderOut
@@ -27,14 +28,16 @@ def _out(order: Order) -> OrderOut:
     listing = order.listing
     if listing.event:
         kind, name, starts = "event", listing.event.name, listing.event.starts_at
+        timezone, time_tba = listing.event.timezone, listing.event.time_tba
     else:
         show = listing.showtime
         kind, name, starts = "showtime", f"{show.movie.title} @ {show.theater.name} ({show.format})", show.starts_at
+        timezone, time_tba = get_settings().local_timezone, False
     return OrderOut(
         id=order.id, listing_id=listing.id, item_type=kind, item_name=name, starts_at=starts,
         source=listing.source_code, quantity=order.quantity, unit_price=order.unit_price,
         total_price=order.unit_price * order.quantity, currency=order.currency, status=order.status,
-        created_at=order.created_at,
+        created_at=order.created_at, timezone=timezone, time_tba=time_tba,
     )
 
 

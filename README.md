@@ -123,6 +123,9 @@ The tests need the Docker database running. They rebuild a separate `seatfreak_t
 
 A Locust load test for the search, cheapest and detail endpoints is in [`loadtest/`](loadtest/README.md).
 
+See [the frontend API contract](docs/frontend-api-contract.md) for UI integration
+decisions, response examples, and pending implementation boundaries.
+
 ## API overview
 
 | Area | Endpoints |

@@ -29,6 +29,7 @@ class PriceOut(BaseModel):
 
 
 class EventSummary(BaseModel):
+    timezone: str | None = None
     id: int
     name: str
     starts_at: datetime
@@ -134,6 +135,7 @@ class TheaterOut(ORM):
 
 
 class ShowtimeOut(BaseModel):
+    timezone: str
     showtime_id: int
     movie_id: int
     movie_title: str
