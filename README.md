@@ -30,9 +30,10 @@ Run the remaining commands from the repository root.
 
 ```bash
 cp .env.example .env
+python -c "import secrets; print('JWT_SECRET=' + secrets.token_urlsafe(48))" >> .env
 ```
 
-The defaults match the Docker database. API keys are optional: a source with no key is skipped with a warning, and the seed data makes the app usable without any keys. Keep `.env` local and never commit it.
+The API refuses to start without a random `JWT_SECRET` of at least 32 characters; a missing, short or placeholder value such as `change-me` fails at startup with instructions. The second command generates one into your local `.env`. Never reuse a secret from the example or commit it. The defaults match the Docker database. API keys are optional: a source with no key is skipped with a warning, and the seed data makes the app usable without any keys. Keep `.env` local and never commit it.
 
 ### Start PostgreSQL
 
