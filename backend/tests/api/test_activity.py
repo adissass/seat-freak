@@ -6,7 +6,7 @@ from sqlalchemy import select
 from backend.api import admin as admin_api
 from backend.clients.types import Area
 from backend.main import app
-from backend.models import Event, Order, PriceAlert, SavedItem, TicketListing, current_listings
+from backend.models import Event, EventSource, Order, PriceAlert, SavedItem, TicketListing, current_listings
 from backend.services.alerts import evaluate_alerts
 from backend.tests import factories
 from backend.tests.api.conftest import auth
@@ -191,6 +191,47 @@ class TestOrders:
             return client.post("/api/orders", headers=headers, json={"listing_id": listing, "quantity": 1}).status_code
 
         assert [order_after(s) for s in ("cancelled", "scheduled")] == [409, 201]
+
+    @pytest.mark.parametrize("sale_status", ["offsale", "soldout", "cancelled"])
+    def test_seller_that_stopped_selling_cannot_be_ordered(self, client, db, session_factory, headers, sale_status):
+        source = FakeEventSource("ticketmaster", [tm_event()])
+        run(session_factory, make_clients(source), include_movies=False)
+        listing = db.scalar(select(current_listings.c.id))
+        source.events = [tm_event(sale_status=sale_status, price=None)]
+        run(session_factory, make_clients(source), include_movies=False, force=True)
+        db.expire_all()
+        assert db.scalar(select(current_listings.c.id)) == listing
+        response = client.post("/api/orders", headers=headers, json={"listing_id": listing, "quantity": 1})
+        assert response.status_code == 409
+        assert response.json() == {"detail": "This seller is no longer selling tickets for this event"}
+        assert db.scalar(select(Order.id)) is None
+
+    def test_another_seller_of_the_same_event_can_still_be_ordered(self, client, db, headers, catalog):
+        concert = catalog["concert"]
+        db.add_all([EventSource(event_id=concert.id, source_code="ticketmaster", external_id="tm-c", sale_status="offsale"),
+                    EventSource(event_id=concert.id, source_code="seed", external_id="seed-c", sale_status="onsale")])
+        db.flush()
+        by_source = {row.source_code: row.id for row in db.execute(
+            select(current_listings.c.source_code, current_listings.c.id).where(current_listings.c.event_id == concert.id))}
+        order = lambda source: client.post("/api/orders", headers=headers, json={"listing_id": by_source[source], "quantity": 1})
+        assert order("ticketmaster").status_code == 409
+        assert order("seed").status_code == 201
+
+    @pytest.mark.parametrize("sale_status", ["onsale", "unknown"])
+    def test_onsale_and_unknown_sellers_can_be_ordered(self, client, db, headers, catalog, sale_status):
+        game = catalog["game"]
+        db.add(EventSource(event_id=game.id, source_code="seed", external_id="seed-g", sale_status=sale_status))
+        db.flush()
+        listing = current_listing(db, game)
+        assert client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": 1}).status_code == 201
+
+    def test_seller_is_available_while_any_of_its_links_is(self, client, db, headers, catalog):
+        game = catalog["game"]
+        db.add_all([EventSource(event_id=game.id, source_code="seed", external_id="seed-old", sale_status="cancelled"),
+                    EventSource(event_id=game.id, source_code="seed", external_id="seed-new", sale_status="onsale")])
+        db.flush()
+        listing = current_listing(db, game)
+        assert client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": 1}).status_code == 201
 
     def test_time_tba_event_today_can_be_ordered_and_alerted(self, client, db, headers, catalog, now):
         midnight = now.replace(hour=0, minute=0, second=0)
