@@ -32,7 +32,7 @@ AVAILABLE_UNTIL_SQL = (
     f"CASE WHEN time_tba THEN timezone({TZ}, date_trunc('day', timezone({TZ}, starts_at)) + interval '1 day') "
     "ELSE starts_at END"
 )
-SALE_STATUSES = ("onsale", "offsale", "cancelled", "unknown")
+SALE_STATUSES = ("onsale", "offsale", "soldout", "cancelled", "unknown")
 
 LAT_CHECK = "latitude IS NULL OR latitude BETWEEN -90 AND 90"
 LON_CHECK = "longitude IS NULL OR longitude BETWEEN -180 AND 180"
