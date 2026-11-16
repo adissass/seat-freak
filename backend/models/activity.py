@@ -23,7 +23,7 @@ from backend.models.movies import Movie
 from backend.models.pricing import TicketListing
 
 ONE_TARGET = "num_nonnulls(event_id, movie_id) = 1"
-ORDER_STATUSES = ("confirmed", "cancelled")
+ORDER_STATUSES = ("pending", "confirmed", "cancelled")
 SYNC_STATUSES = ("running", "ok", "skipped", "failed")
 
 
