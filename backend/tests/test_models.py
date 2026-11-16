@@ -91,10 +91,9 @@ def test_price_alert_checks(db, user, catalog):
 
 
 def test_status_checks(db, user, catalog):
-    listing = catalog["past_listing"]
-    assert_rejected(db, Order(user_id=user.id, listing_id=listing.id, quantity=1, unit_price=Decimal("5"), currency="USD",
-                              status="pending"))
-    assert_rejected(db, EventSource(event_id=catalog["concert"].id, source_code="seed", external_id="x", sale_status="soldout"))
+    assert_rejected(db, Order(user_id=user.id, listing_id=catalog["past_listing"].id, quantity=1, unit_price=Decimal("5"),
+                              currency="USD", status="refunded"))
+    assert_rejected(db, EventSource(event_id=catalog["concert"].id, source_code="seed", external_id="x", sale_status="gone"))
     assert_rejected(db, EventSource(event_id=catalog["concert"].id, source_code="seed", external_id="y", status="unknown"))
 
 
