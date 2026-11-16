@@ -192,7 +192,7 @@ class TestOrders:
 
         assert [order_after(s) for s in ("cancelled", "scheduled")] == [409, 201]
 
-    @pytest.mark.parametrize("sale_status", ["offsale", "cancelled"])
+    @pytest.mark.parametrize("sale_status", ["offsale", "soldout", "cancelled"])
     def test_seller_that_stopped_selling_cannot_be_ordered(self, client, db, session_factory, headers, sale_status):
         source = FakeEventSource("ticketmaster", [tm_event()])
         run(session_factory, make_clients(source), include_movies=False)

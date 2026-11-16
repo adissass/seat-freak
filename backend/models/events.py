@@ -33,7 +33,7 @@ AVAILABLE_UNTIL_SQL = (
     "ELSE starts_at END"
 )
 SALE_STATUSES = ("onsale", "offsale", "soldout", "cancelled", "unknown")
-UNAVAILABLE_SALE_STATUSES = ("offsale", "cancelled")
+UNAVAILABLE_SALE_STATUSES = ("offsale", "soldout", "cancelled")
 
 LAT_CHECK = "latitude IS NULL OR latitude BETWEEN -90 AND 90"
 LON_CHECK = "longitude IS NULL OR longitude BETWEEN -180 AND 180"
