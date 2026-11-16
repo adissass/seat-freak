@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 
-from backend.models.events import TBA_DAY
+from backend.models.events import tba_day_end
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,7 @@ class EventCandidate:
     venue_id: int
     starts_at: datetime
     time_tba: bool = False
+    timezone: str | None = None
 
 
 @lru_cache(maxsize=8192)
@@ -100,7 +101,7 @@ def same_slot(a: EventCandidate, b: EventCandidate, rules: MatchRules = RULES) -
         return a.starts_at == b.starts_at
     if a.time_tba or b.time_tba:
         day, timed = (a, b) if a.time_tba else (b, a)
-        return timedelta(0) <= timed.starts_at - day.starts_at < TBA_DAY
+        return day.starts_at <= timed.starts_at < tba_day_end(day.starts_at, day.timezone)
     return abs(a.starts_at - b.starts_at) <= rules.event_start_window
 
 
