@@ -144,6 +144,11 @@ CREATE TABLE public.events (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     time_tba boolean DEFAULT false NOT NULL,
+    available_until timestamp with time zone GENERATED ALWAYS AS (
+CASE
+    WHEN time_tba THEN timezone((COALESCE(timezone, 'America/New_York'::character varying))::text, (date_trunc('day'::text, timezone((COALESCE(timezone, 'America/New_York'::character varying))::text, starts_at)) + '1 day'::interval))
+    ELSE starts_at
+END) STORED,
     CONSTRAINT ck_events_ends_after_start CHECK (((ends_at IS NULL) OR (ends_at >= starts_at))),
     CONSTRAINT ck_events_status_valid CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'postponed'::character varying, 'rescheduled'::character varying])::text[])))
 );

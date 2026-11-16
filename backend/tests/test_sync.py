@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from backend.clients import Area, Clients
 from backend.clients.types import (
@@ -34,7 +34,10 @@ from backend.models import (
     TicketListing,
     Venue,
 )
+from backend.models.events import tba_day_end
+from backend.services.queries import search_events
 from backend.sync.events import record_price, resolve_category
+from backend.sync.matching import EventCandidate, same_slot
 from backend.sync.movies import resolve_film, upsert_genres, upsert_movie
 from backend.sync.runner import resolve_area, sync_area
 from backend.tests import factories
@@ -238,6 +241,75 @@ class TestCrossSourceMerging:
                      performers=[PerformerData("john-2", "John Smith"), PerformerData("john-2", "John Smith")])
         run(session_factory, make_clients(FakeEventSource("ticketmaster", [a, b])), include_movies=False)
         assert count(db, Performer) == 2 and count(db, EventPerformer) == 2
+
+
+NY = "America/New_York"
+FALL_BACK = datetime(2026, 11, 1, 4, tzinfo=UTC)
+SPRING_FORWARD = datetime(2027, 3, 14, 5, tzinfo=UTC)
+
+
+class TestTimeTBAAcrossDST:
+    """A time-TBA date covers its whole local calendar day, which is 25 h on fall-back and 23 h on spring-forward."""
+
+    @pytest.mark.parametrize(("starts_at", "timezone", "day_end"), [
+        (FALL_BACK, NY, datetime(2026, 11, 2, 5, tzinfo=UTC)),
+        (SPRING_FORWARD, NY, datetime(2027, 3, 15, 4, tzinfo=UTC)),
+        (datetime(2026, 11, 10, 5, tzinfo=UTC), NY, datetime(2026, 11, 11, 5, tzinfo=UTC)),
+        (datetime(2026, 11, 10, 8, tzinfo=UTC), "America/Los_Angeles", datetime(2026, 11, 11, 8, tzinfo=UTC)),
+        (FALL_BACK, None, datetime(2026, 11, 2, 5, tzinfo=UTC)),
+        (FALL_BACK, "Not/AZone", datetime(2026, 11, 2, 5, tzinfo=UTC)),
+    ])
+    def test_day_end_is_the_next_local_midnight(self, starts_at, timezone, day_end):
+        assert tba_day_end(starts_at, timezone) == day_end
+
+    def reloaded(self, db, starts_at):
+        db.execute(text("SET TIME ZONE 'UTC'"))
+        venue = factories.venue(db, "Lane Stadium", "Blacksburg", "24061", 37.22, -80.42)
+        event = factories.event(db, "Hokies vs Cavaliers", venue, starts_at)
+        event.time_tba, event.timezone = True, NY
+        db.flush()
+        db.expunge_all()
+        return db.get(Event, event.id)
+
+    @pytest.mark.parametrize(("starts_at", "last_local_minute", "next_day"), [
+        (FALL_BACK, datetime(2026, 11, 2, 4, 59, tzinfo=UTC), datetime(2026, 11, 2, 5, 0, tzinfo=UTC)),
+        (SPRING_FORWARD, datetime(2027, 3, 15, 3, 59, tzinfo=UTC), datetime(2027, 3, 15, 4, 0, tzinfo=UTC)),
+    ], ids=["fall back", "spring forward"])
+    def test_reloaded_event_is_available_until_its_local_day_ends(self, db, starts_at, last_local_minute, next_day):
+        event = self.reloaded(db, starts_at)
+        assert event.starts_at == starts_at and event.available_until == next_day
+        assert not event.has_started(last_local_minute) and event.has_started(next_day)
+
+    @pytest.mark.parametrize(("starts_at", "inside", "outside"), [
+        (FALL_BACK, datetime(2026, 11, 2, 4, 30, tzinfo=UTC), datetime(2026, 11, 2, 5, 30, tzinfo=UTC)),
+        (SPRING_FORWARD, datetime(2027, 3, 15, 3, 30, tzinfo=UTC), datetime(2027, 3, 15, 4, 30, tzinfo=UTC)),
+    ], ids=["fall back", "spring forward"])
+    def test_matching_covers_exactly_the_local_day(self, db, starts_at, inside, outside):
+        event = self.reloaded(db, starts_at)
+        day = EventCandidate(event.id, event.name, event.venue_id, event.starts_at, True, event.timezone)
+        assert same_slot(day, EventCandidate(0, event.name, event.venue_id, inside))
+        assert not same_slot(day, EventCandidate(0, event.name, event.venue_id, outside))
+
+    def test_search_keeps_the_event_listed_through_the_extra_fall_back_hour(self, db):
+        event = self.reloaded(db, FALL_BACK)
+        found = lambda start: [e.id for e in search_events(
+            db, q="Hokies", city=None, state=None, start=start, end=None, category=None, max_price=None,
+            sort="date", order="asc", limit=10, offset=0)[1]]
+        assert found(datetime(2026, 11, 2, 4, 30, tzinfo=UTC)) == [event.id]
+        assert found(datetime(2026, 11, 2, 5, 30, tzinfo=UTC)) == []
+
+    def test_sync_merges_a_timed_listing_in_the_extra_fall_back_hour(self, db, session_factory):
+        tba = tm_event(starts_at=FALL_BACK, time_tba=True, timezone=NY)
+        late = sg_event(starts_at=datetime(2026, 11, 2, 4, 30, tzinfo=UTC), timezone=NY)
+        run(session_factory, make_clients(FakeEventSource("ticketmaster", [tba]), FakeEventSource("seatgeek", [late])),
+            include_movies=False)
+        event = db.scalar(select(Event))
+        assert count(db, Event) == 1 and not event.time_tba and event.starts_at == late.starts_at
+
+    def test_unknown_source_timezones_are_not_stored(self, db, session_factory):
+        run(session_factory, make_clients(FakeEventSource("ticketmaster", [tm_event(timezone="Mars/Olympus")])),
+            include_movies=False)
+        assert db.scalar(select(Event.timezone)) is None
 
 
 class TestTimeTBA:

@@ -94,6 +94,7 @@ erDiagram
         timestamptz ends_at
         varchar timezone
         boolean time_tba "date known, time not announced"
+        timestamptz available_until "generated: starts_at, or the next local midnight if time_tba"
         varchar status "scheduled | cancelled | postponed | rescheduled"
         text image_url
         timestamptz updated_at
@@ -255,7 +256,7 @@ All rules live in `backend/sync/matching.py` (`MatchRules`). When a record arriv
    - coordinates within **0.5 km** and name similarity **≥ 0.5**;
    - an identical normalized name within **10 km**. Sources geocode venues differently: Ticketmaster places Lane Stadium about 4 km from its real location;
    - (if either side has no coordinates) name similarity **≥ 0.85**.
-2. **Event:** same canonical venue, start times within **±2 hours**, and name similarity **≥ 0.6**. An event whose time isn't announced yet (`events.time_tba`, stored at local midnight) covers its whole local day: it matches a timed listing of the same event on that date, and the announced time then replaces the placeholder.
+2. **Event:** same canonical venue, start times within **±2 hours**, and name similarity **≥ 0.6**. An event whose time isn't announced yet (`events.time_tba`, stored at local midnight) covers its whole local calendar day in the event's timezone (23, 24 or 25 hours across daylight-saving changes): it matches a timed listing of the same event on that date, and the announced time then replaces the placeholder. The end of that day is the generated column `events.available_until` (the next local midnight; `starts_at` for timed events), mirrored by `tba_day_end` in Python, and it is the one boundary used by matching, search, checkout and price alerts.
 3. **Performer:** identical normalized name.
 
 Name similarity is the mean of the overlap coefficient and the Jaccard index over lower-cased, accent-stripped word tokens, with filler words removed (`the`, `vs`, `at`, `with`, `feat`…). So "Bisons vs Rails" and "Rails at Bisons" score 1.0, while "Bisons vs Rails" and "Bisons vs Sentinels" score 0.42. When several candidates qualify, the highest score wins, then the closest start time, then the lowest id. The result is deterministic regardless of input order.
