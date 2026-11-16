@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 
+from backend.models.events import tba_day_end
+
 
 @dataclass(frozen=True)
 class MatchRules:
@@ -17,6 +19,7 @@ class MatchRules:
     venue_max_distance_km: float = 0.5
     venue_name_threshold_near: float = 0.5
     venue_name_threshold_no_coords: float = 0.85
+    venue_exact_name_max_distance_km: float = 10.0
 
 
 RULES = MatchRules()
@@ -40,6 +43,8 @@ class EventCandidate:
     name: str
     venue_id: int
     starts_at: datetime
+    time_tba: bool = False
+    timezone: str | None = None
 
 
 @lru_cache(maxsize=8192)
@@ -78,7 +83,10 @@ def venue_match_score(a: VenueCandidate, b: VenueCandidate, rules: MatchRules = 
     coords = (a.latitude, a.longitude, b.latitude, b.longitude)
     if all(c is not None for c in coords):
         km = distance_km(*(float(c) for c in coords))
-        return score if km <= rules.venue_max_distance_km and score >= rules.venue_name_threshold_near else None
+        if km <= rules.venue_max_distance_km and score >= rules.venue_name_threshold_near:
+            return score
+        exact = normalize(a.name) == normalize(b.name)
+        return score if exact and km <= rules.venue_exact_name_max_distance_km else None
     return score if score >= rules.venue_name_threshold_no_coords else None
 
 
@@ -87,10 +95,18 @@ def best_venue_match(venue: VenueCandidate, candidates: Iterable[VenueCandidate]
     return -max(scored)[1] if scored else None
 
 
+def same_slot(a: EventCandidate, b: EventCandidate, rules: MatchRules = RULES) -> bool:
+    """Start times within the window; a time-TBA event (local midnight) covers its whole day."""
+    if a.time_tba and b.time_tba:
+        return a.starts_at == b.starts_at
+    if a.time_tba or b.time_tba:
+        day, timed = (a, b) if a.time_tba else (b, a)
+        return day.starts_at <= timed.starts_at < tba_day_end(day.starts_at, day.timezone)
+    return abs(a.starts_at - b.starts_at) <= rules.event_start_window
+
+
 def event_match_score(event: EventCandidate, other: EventCandidate, rules: MatchRules = RULES) -> float | None:
-    if event.venue_id != other.venue_id:
-        return None
-    if abs(event.starts_at - other.starts_at) > rules.event_start_window:
+    if event.venue_id != other.venue_id or not same_slot(event, other, rules):
         return None
     score = name_similarity(event.name, other.name)
     return score if score >= rules.event_name_threshold else None

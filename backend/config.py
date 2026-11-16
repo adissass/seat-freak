@@ -1,15 +1,28 @@
+import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal, Self
 
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
+MOVIEGLU_FIELDS = ("api_key", "client", "authorization", "territory", "geolocation")
+
+
+def env_files() -> tuple[Path, ...] | None:
+    """SEATFREAK_ENV_FILE overrides which .env file is read; set it empty (as the tests do) to read none."""
+    override = os.environ.get("SEATFREAK_ENV_FILE")
+    if override is None:
+        return (ROOT / ".env", ROOT / "backend" / ".env")
+    return (Path(override),) if override else None
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(ROOT / ".env", ROOT / "backend" / ".env"),
+        env_file=env_files(),
         extra="ignore",
+        populate_by_name=True,
     )
 
     database_url: str = "postgresql+psycopg://seatfreak:seatfreak@localhost:5433/seatfreak"
@@ -22,13 +35,25 @@ class Settings(BaseSettings):
     ticketmaster_api_key: str = ""
     seatgeek_client_id: str = ""
     seatgeek_client_secret: str = ""
-    tmdb_token: str = ""
+    tmdb_token: str = Field("", validation_alias=AliasChoices("TMDB_TOKEN", "TMDB_READ_ACCESS_TOKEN"))
     movieglu_api_key: str = ""
     movieglu_client: str = ""
     movieglu_authorization: str = ""
     movieglu_territory: str = "XX"
     movieglu_api_version: str = "v201"
     movieglu_geolocation: str = "-22.0;14.0"
+
+    movieglu_mode: Literal["", "sandbox", "eval"] = ""
+    movieglu_sandbox_api_key: str = ""
+    movieglu_sandbox_client: str = ""
+    movieglu_sandbox_authorization: str = ""
+    movieglu_sandbox_territory: str = ""
+    movieglu_sandbox_geolocation: str = ""
+    movieglu_eval_api_key: str = ""
+    movieglu_eval_client: str = ""
+    movieglu_eval_authorization: str = ""
+    movieglu_eval_territory: str = ""
+    movieglu_eval_geolocation: str = ""
 
     default_city: str = "Blacksburg"
     default_state: str = "VA"
@@ -43,6 +68,16 @@ class Settings(BaseSettings):
     showtime_ttl_hours: int = 6
     now_playing_ttl_hours: int = 24
     movie_ttl_days: int = 7
+
+    @model_validator(mode="after")
+    def _apply_movieglu_profile(self) -> Self:
+        """MOVIEGLU_MODE=sandbox|eval selects the MOVIEGLU_SANDBOX_* or MOVIEGLU_EVAL_* credentials."""
+        if self.movieglu_mode:
+            for name in MOVIEGLU_FIELDS:
+                value = getattr(self, f"movieglu_{self.movieglu_mode}_{name}")
+                if value:
+                    setattr(self, f"movieglu_{name}", value)
+        return self
 
 
 @lru_cache

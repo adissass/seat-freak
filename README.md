@@ -58,7 +58,7 @@ backend/.venv/bin/python -m backend.cli seed            # add --reset to wipe an
 backend/.venv/bin/python -m database.seeds.bulk --events 10000   # optional: synthetic volume data
 ```
 
-The seed adds 6 users, 5 real Blacksburg/Roanoke venues with fictional events and price history, 5 movies, and 3 local theaters with a week of showtimes. Seed prices are estimates and are labeled with source `seed`.
+The seed adds 6 users, 5 real Blacksburg/Roanoke venues with fictional events and price history, 20 real movies from a TMDB snapshot (`database/seeds/tmdb_movies.json`), and 3 local theaters with a week of showtimes. Seed prices are estimates and are labeled with source `seed`. Movie runtimes and IMDb ids are left empty until a TMDB sync fills them in.
 
 | Demo login | Password |
 |---|---|

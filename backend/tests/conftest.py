@@ -1,3 +1,7 @@
+import os
+
+os.environ["SEATFREAK_ENV_FILE"] = ""
+
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 

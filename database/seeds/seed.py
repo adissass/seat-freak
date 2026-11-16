@@ -1,12 +1,16 @@
 import argparse
+import json
 import random
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from backend.clients.tmdb import parse_movie
+from backend.clients.types import MovieData
 from backend.db import Base, SessionLocal
 from backend.models import (
     Category,
@@ -14,7 +18,6 @@ from backend.models import (
     EventPerformer,
     EventSource,
     Genre,
-    Movie,
     Order,
     Performer,
     PerformerSource,
@@ -29,6 +32,7 @@ from backend.models import (
 )
 from backend.services.alerts import evaluate_alerts
 from backend.services.passwords import hash_password
+from backend.sync.movies import upsert_movie
 
 SOURCE = "seed"
 TZ = ZoneInfo("America/New_York")
@@ -86,18 +90,20 @@ EVENTS = [
     ("Valley Chamber Orchestra: Winter Pops", "Classical", "jefferson-center", 29, time(19, 30), ["valley-symphony"], 36),
 ]
 
-GENRES = [
-    (18, "Drama"), (80, "Crime"), (28, "Action"), (878, "Science Fiction"),
-    (12, "Adventure"), (16, "Animation"), (10751, "Family"), (14, "Fantasy"),
+MOVIE_SNAPSHOT = Path(__file__).with_name("tmdb_movies.json")
+
+TMDB_GENRES = [
+    (28, "Action"), (12, "Adventure"), (16, "Animation"), (35, "Comedy"), (80, "Crime"), (99, "Documentary"),
+    (18, "Drama"), (10751, "Family"), (14, "Fantasy"), (36, "History"), (27, "Horror"), (10402, "Music"),
+    (9648, "Mystery"), (10749, "Romance"), (878, "Science Fiction"), (10770, "TV Movie"), (53, "Thriller"),
+    (10752, "War"), (37, "Western"),
 ]
 
-MOVIES = [
-    (278, "tt0111161", "The Shawshank Redemption", date(1994, 9, 23), 142, "8.7", [18, 80]),
-    (238, "tt0068646", "The Godfather", date(1972, 3, 14), 175, "8.7", [18, 80]),
-    (27205, "tt1375666", "Inception", date(2010, 7, 15), 148, "8.4", [28, 878, 12]),
-    (129, "tt0245429", "Spirited Away", date(2001, 7, 20), 125, "8.5", [16, 10751, 14]),
-    (157336, "tt0816692", "Interstellar", date(2014, 11, 5), 169, "8.4", [12, 18, 878]),
-]
+
+def snapshot_movies() -> list[MovieData]:
+    """Real TMDB list results (no runtimes or IMDb ids; a TMDB sync fills those in)."""
+    return [parse_movie(raw) for raw in json.loads(MOVIE_SNAPSHOT.read_text())["results"]]
+
 
 THEATERS = [
     ("lyric", "The Lyric Theatre", "135 College Ave", "Blacksburg", "24060", 37.2296, -80.4139),
@@ -195,17 +201,9 @@ def seed(session: Session, today: date | None = None) -> dict[str, int]:
         event_listings[event.id] = listing
         events.append(event)
 
-    genres = {tmdb_id: Genre(tmdb_id=tmdb_id, name=name) for tmdb_id, name in GENRES}
-    session.add_all(genres.values())
-    movies: list[Movie] = []
-    for tmdb_id, imdb_id, title, released, runtime, rating, genre_ids in MOVIES:
-        movie = Movie(
-            tmdb_id=tmdb_id, imdb_id=imdb_id, title=title, original_title=title, release_date=released,
-            runtime_minutes=runtime, vote_average=Decimal(rating), original_language="en" if tmdb_id != 129 else "ja",
-            genres=[genres[g] for g in genre_ids],
-        )
-        movies.append(movie)
-    session.add_all(movies)
+    session.add_all(Genre(tmdb_id=tmdb_id, name=name) for tmdb_id, name in TMDB_GENRES)
+    session.flush()
+    movies = [upsert_movie(session, data, now) for data in snapshot_movies()]
 
     theaters: dict[str, Theater] = {}
     for key, name, address, city, postal, lat, lon in THEATERS:

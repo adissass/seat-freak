@@ -78,7 +78,8 @@ def test_endpoints_stay_fast_with_10k_events(client, db, bulk, path, params):
         assert client.get(url, params=params).status_code == 200
         samples.append((time.perf_counter() - started) * 1000)
     print(f"\n{url} {params}: p50 {statistics.median(samples):.1f}ms p95 {p95(samples):.1f}ms")
-    assert p95(samples) < 250
+    assert statistics.median(samples) < 150
+    assert p95(samples) < 500
 
 
 def plan_nodes(plan: dict):

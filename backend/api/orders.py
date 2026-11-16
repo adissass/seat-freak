@@ -48,7 +48,7 @@ def create_order(body: OrderIn, user: CurrentUser, db: DB) -> OrderOut:
     now = datetime.now(UTC)
     if listing.event_id:
         event = db.get(Event, listing.event_id)
-        if event.starts_at <= now or event.status == "cancelled":
+        if event.has_started(now) or event.status == "cancelled":
             raise HTTPException(409, "This event is no longer available")
     elif db.get(Showtime, listing.showtime_id).starts_at <= now:
         raise HTTPException(409, "This showtime has already started")

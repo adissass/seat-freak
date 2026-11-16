@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -7,6 +8,7 @@ from backend.api.movies import get_movie_client
 from backend.clients import SourceError
 from backend.clients.tmdb import TMDBClient
 from backend.clients.types import MovieData
+from backend.config import get_settings
 from backend.main import app
 from backend.models import Movie
 from backend.services.queries import event_summaries
@@ -97,6 +99,18 @@ class TestEvents:
         assert (body["category"], body["parent_category"], body["price_history"]) == (None, None, [])
         top = factories.event(db, "Top", catalog["moss"], now + timedelta(days=1), factories.category(db, "Film"))
         assert client.get(f"/api/events/{top.id}").json()["parent_category"] is None
+
+    def test_time_tba_events_today_stay_listed_and_flagged(self, client, catalog, db, now):
+        midnight = now.replace(hour=0, minute=0, second=0)
+        tba = factories.event(db, "Hokies vs Cavaliers", catalog["moss"], midnight)
+        tba.time_tba = True
+        past_tba = factories.event(db, "Yesterday TBA", catalog["moss"], midnight - timedelta(days=2))
+        past_tba.time_tba = True
+        db.flush()
+        listed = {e["name"]: e["time_tba"] for e in client.get("/api/events").json()["items"]}
+        assert listed["Hokies vs Cavaliers"] is True and listed["Hollow Pines Live"] is False
+        assert "Yesterday TBA" not in listed
+        assert client.get(f"/api/events/{tba.id}").json()["time_tba"] is True
 
     def test_missing_event_is_404(self, client):
         assert client.get("/api/events/999999").status_code == 404
@@ -218,7 +232,7 @@ class TestMovies:
         assert {s["theater"]["name"] for s in shows} == {"Grandin Theatre"}
         assert client.get(f"/api/movies/{movie_id}/showtimes", params={"zip": "24099"}).status_code == 200
         assert client.get(f"/api/movies/{movie_id}/showtimes", params={"zip": "90210"}).status_code == 422
-        day = catalog["near_late"].starts_at.astimezone(catalog["near_late"].starts_at.tzinfo).date()
+        day = catalog["near_late"].starts_at.astimezone(ZoneInfo(get_settings().local_timezone)).date()
         by_day = client.get(f"/api/movies/{movie_id}/showtimes", params={"day": day.isoformat()}).json()
         assert catalog["near_late"].id in [s["showtime_id"] for s in by_day]
 

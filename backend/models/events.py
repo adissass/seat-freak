@@ -1,9 +1,11 @@
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -22,10 +24,31 @@ from backend.db import Base, CreatedAtMixin, FitsStrings, bigint_pk
 from backend.models.reference import Category
 
 EVENT_STATUSES = ("scheduled", "cancelled", "postponed", "rescheduled")
+DEFAULT_TIMEZONE = "America/New_York"
+LONGEST_LOCAL_DAY = timedelta(hours=25)
+TZ = f"coalesce(timezone, '{DEFAULT_TIMEZONE}')"
+AVAILABLE_UNTIL_SQL = (
+    f"CASE WHEN time_tba THEN timezone({TZ}, date_trunc('day', timezone({TZ}, starts_at)) + interval '1 day') "
+    "ELSE starts_at END"
+)
 SALE_STATUSES = ("onsale", "offsale", "soldout", "cancelled", "unknown")
 
 LAT_CHECK = "latitude IS NULL OR latitude BETWEEN -90 AND 90"
 LON_CHECK = "longitude IS NULL OR longitude BETWEEN -180 AND 180"
+
+
+def valid_timezone(name: str | None) -> str | None:
+    try:
+        return name if name and ZoneInfo(name) else None
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def tba_day_end(starts_at: datetime, timezone: str | None) -> datetime:
+    """End of a time-TBA event's local calendar day: the next local midnight, 23, 24 or 25 hours later."""
+    tz = ZoneInfo(valid_timezone(timezone) or DEFAULT_TIMEZONE)
+    day = starts_at.astimezone(tz).date() + timedelta(days=1)
+    return datetime.combine(day, time.min, tzinfo=tz).astimezone(UTC)
 
 
 class Venue(FitsStrings, CreatedAtMixin, Base):
@@ -82,6 +105,8 @@ class Event(FitsStrings, CreatedAtMixin, Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     timezone: Mapped[str | None] = mapped_column(String(64))
+    time_tba: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    available_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), Computed(AVAILABLE_UNTIL_SQL, persisted=True))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="scheduled")
     image_url: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(
@@ -94,6 +119,11 @@ class Event(FitsStrings, CreatedAtMixin, Base):
     performer_links: Mapped[list["EventPerformer"]] = relationship(
         back_populates="event", order_by="EventPerformer.billing_order", cascade="all, delete-orphan"
     )
+
+    def has_started(self, now: datetime) -> bool:
+        """A time-TBA event (stored at local midnight) stays available until its local day is over.
+        Same boundary as the generated available_until column used in SQL."""
+        return (tba_day_end(self.starts_at, self.timezone) if self.time_tba else self.starts_at) <= now
 
 
 class EventSource(FitsStrings, Base):

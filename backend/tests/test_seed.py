@@ -76,3 +76,18 @@ def test_evaluate_alerts_scoping(db, user, catalog):
     assert evaluate_alerts(db, [alert.id + 1000]) == []
     assert evaluate_alerts(db, [alert.id]) == [alert.id]
     assert evaluate_alerts(db) == []
+
+
+def test_movies_come_from_the_tmdb_snapshot_without_invented_runtimes(db):
+    from backend.models import Movie
+    from database.seeds.seed import snapshot_movies
+
+    seed(db)
+    snapshot = snapshot_movies()
+    movies = db.scalars(select(Movie).order_by(Movie.id)).all()
+    assert len(snapshot) == len(movies) == 20
+    assert [m.tmdb_id for m in movies] == [m.tmdb_id for m in snapshot]
+    assert all(m.runtime_minutes is None and m.metadata_fetched_at is None for m in movies)
+    assert all(m.poster_path and m.genres for m in movies)
+    hail_mary = next(m for m in movies if m.tmdb_id == 687163)
+    assert hail_mary.title == "Project Hail Mary" and {g.name for g in hail_mary.genres} == {"Adventure", "Science Fiction"}

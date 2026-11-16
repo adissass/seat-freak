@@ -67,17 +67,20 @@ def _clean(name: str | None) -> str | None:
     return None if name is None or name.strip().lower() in UNDEFINED else name.strip()
 
 
-def _start(dates: dict[str, Any]) -> datetime | None:
+def _start(dates: dict[str, Any]) -> tuple[datetime | None, bool]:
+    """Start time and whether only the date is known (time TBA: stored at local midnight)."""
     start = dates.get("start", {})
     if start.get("dateTime"):
-        return parse_utc(start["dateTime"])
-    if start.get("localDate") and start.get("localTime"):
-        try:
-            tz = ZoneInfo(dates.get("timezone") or "America/New_York")
-        except ZoneInfoNotFoundError:
-            tz = ZoneInfo("America/New_York")
-        return datetime.fromisoformat(f"{start['localDate']}T{start['localTime']}").replace(tzinfo=tz)
-    return None
+        return parse_utc(start["dateTime"]), False
+    if not start.get("localDate") or start.get("dateTBA") or start.get("dateTBD"):
+        return None, False
+    try:
+        tz = ZoneInfo(dates.get("timezone") or "America/New_York")
+    except ZoneInfoNotFoundError:
+        tz = ZoneInfo("America/New_York")
+    if start.get("localTime"):
+        return datetime.fromisoformat(f"{start['localDate']}T{start['localTime']}").replace(tzinfo=tz), False
+    return datetime.fromisoformat(start["localDate"]).replace(tzinfo=tz), True
 
 
 def parse_venue(raw: dict[str, Any]) -> VenueData:
@@ -109,7 +112,7 @@ def parse_price(ranges: list[dict[str, Any]]) -> PriceData | None:
 
 def parse_event(raw: dict[str, Any]) -> EventData | None:
     venues = raw.get("_embedded", {}).get("venues") or []
-    starts_at = _start(raw.get("dates", {}))
+    starts_at, time_tba = _start(raw.get("dates", {}))
     if not venues or starts_at is None:
         return None
     status, sale_status = STATUS_MAP.get(raw.get("dates", {}).get("status", {}).get("code", ""), ("scheduled", "unknown"))
@@ -134,6 +137,7 @@ def parse_event(raw: dict[str, Any]) -> EventData | None:
         venue=parse_venue(venues[0]),
         url=raw.get("url"),
         timezone=raw.get("dates", {}).get("timezone"),
+        time_tba=time_tba,
         status=status,
         sale_status=sale_status,
         category=_clean((classification.get("segment") or {}).get("name")),

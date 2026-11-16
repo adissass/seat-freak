@@ -32,6 +32,7 @@ class EventSummary(BaseModel):
     id: int
     name: str
     starts_at: datetime
+    time_tba: bool
     status: str
     category: str | None
     parent_category: str | None
@@ -73,6 +74,7 @@ class EventDetail(BaseModel):
     name: str
     description: str | None
     starts_at: datetime
+    time_tba: bool
     timezone: str | None
     status: str
     category: str | None

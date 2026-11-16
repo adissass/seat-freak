@@ -33,7 +33,8 @@ class MovieGluClient(BaseClient):
 
     @property
     def configured(self) -> bool:
-        return bool(self.api_key and self.client and self.authorization)
+        """An authorization of just the scheme ("Basic") is incomplete; skip instead of spending requests on 400s."""
+        return bool(self.api_key and self.client and len(self.authorization.split()) == 2)
 
     def headers(self) -> dict[str, str]:
         return {

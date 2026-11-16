@@ -13,7 +13,8 @@ candidates AS (
     FROM pending pa
     JOIN current_listings cl ON cl.event_id = pa.event_id
     JOIN events e ON e.id = cl.event_id
-    WHERE e.starts_at > now() AND e.status <> 'cancelled'
+    WHERE e.available_until > now()
+      AND e.status <> 'cancelled'
       AND cl.currency = pa.currency AND cl.min_price <= pa.target_price
     UNION ALL
     SELECT pa.id, cl.id, cl.min_price, cl.fetched_at
