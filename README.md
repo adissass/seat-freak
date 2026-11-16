@@ -4,6 +4,8 @@ Find, compare and track cheap tickets for live events (concerts, sports, theatre
 
 Event data comes from Ticketmaster and SeatGeek, movie data from TMDB and MovieGlu. Everything is cached in PostgreSQL, and the API reads only from the database. Purchases are simulated orders; real purchases link out to the seller.
 
+For project history, decisions, and handoff notes, see the [project timeline](docs/project-timeline.md).
+
 ## Stack
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui
@@ -72,6 +74,10 @@ The seed adds 6 users, 5 real Blacksburg/Roanoke venues with fictional events an
 backend/.venv/bin/uvicorn backend.main:app --reload     # API on http://127.0.0.1:8000
 npm --prefix frontend run dev                          # in another terminal
 ```
+
+The frontend currently runs a standalone mock flow with fictional events and
+no backend requests. See [frontend/README.md](frontend/README.md) for the
+component library, demo routes, and browser smoke tests.
 
 - Interactive API docs: http://127.0.0.1:8000/api/docs
 - Health check: http://127.0.0.1:8000/api/health returns `{"status":"ok"}`
