@@ -13,7 +13,7 @@ candidates AS (
     FROM pending pa
     JOIN current_listings cl ON cl.event_id = pa.event_id
     JOIN events e ON e.id = cl.event_id
-    WHERE e.starts_at + CASE WHEN e.time_tba THEN interval '1 day' ELSE interval '0' END > now()
+    WHERE e.available_until > now()
       AND e.status <> 'cancelled'
       AND cl.currency = pa.currency AND cl.min_price <= pa.target_price
     UNION ALL
@@ -32,7 +32,7 @@ best AS (
 UPDATE price_alerts pa
 SET triggered_at = now(), triggered_listing_id = best.listing_id
 FROM best
-WHERE pa.id = best.alert_id
+WHERE pa.id = best.alert_id AND pa.is_active AND pa.triggered_at IS NULL
 RETURNING pa.id
 """
 
