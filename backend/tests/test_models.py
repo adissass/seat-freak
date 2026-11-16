@@ -9,6 +9,7 @@ from backend.db import Base, contains, get_db
 from backend.models import (
     Category,
     Event,
+    EventSource,
     Order,
     Performer,
     PriceAlert,
@@ -87,6 +88,13 @@ def test_price_alert_checks(db, user, catalog):
     assert_rejected(db, PriceAlert(user_id=user.id, event_id=catalog["concert"].id, target_price=Decimal("0")))
     assert_rejected(db, PriceAlert(user_id=user.id, event_id=catalog["concert"].id, target_price=Decimal("5"),
                                    triggered_listing_id=catalog["past_listing"].id))
+
+
+def test_status_checks(db, user, catalog):
+    assert_rejected(db, Order(user_id=user.id, listing_id=catalog["past_listing"].id, quantity=1, unit_price=Decimal("5"),
+                              currency="USD", status="refunded"))
+    assert_rejected(db, EventSource(event_id=catalog["concert"].id, source_code="seed", external_id="x", sale_status="gone"))
+    assert_rejected(db, EventSource(event_id=catalog["concert"].id, source_code="seed", external_id="y", status="unknown"))
 
 
 def test_order_quantity_and_listing_restrict(db, user, catalog):

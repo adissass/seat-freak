@@ -45,8 +45,8 @@ def generate(session: Session, events: int = 10_000, venues: int = 200, snapshot
     """), {"categories": category_ids, "venues": venue_ids, "n": events})
 
     session.execute(text("""
-        INSERT INTO event_sources (event_id, source_code, external_id, sale_status, fetched_at)
-        SELECT e.id, s.code, s.code || '-bulk-' || e.id, 'onsale', now()
+        INSERT INTO event_sources (event_id, source_code, external_id, status, sale_status, fetched_at)
+        SELECT e.id, s.code, s.code || '-bulk-' || e.id, e.status, CASE WHEN e.status = 'cancelled' THEN 'cancelled' ELSE 'onsale' END, now()
         FROM events e
         CROSS JOIN (VALUES ('ticketmaster'), ('seatgeek')) s(code)
         WHERE e.name ~ ' [0-9]+$' AND NOT EXISTS (SELECT 1 FROM event_sources x WHERE x.event_id = e.id)

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -6,9 +6,11 @@ from sqlalchemy import select
 from backend.api import admin as admin_api
 from backend.clients.types import Area
 from backend.main import app
-from backend.models import Order, PriceAlert, SavedItem, TicketListing
+from backend.models import Event, Order, PriceAlert, SavedItem, TicketListing, current_listings
+from backend.services.alerts import evaluate_alerts
 from backend.tests import factories
 from backend.tests.api.conftest import auth
+from backend.tests.test_sync import FakeEventSource, make_clients, run, tm_event
 
 
 @pytest.fixture
@@ -31,8 +33,9 @@ def current_listing(db, event):
 
 @pytest.mark.parametrize(("method", "path"), [
     ("get", "/api/watchlist"), ("post", "/api/watchlist"), ("delete", "/api/watchlist/1"),
-    ("get", "/api/alerts"), ("post", "/api/alerts"), ("post", "/api/alerts/1/reset"), ("delete", "/api/alerts/1"),
-    ("get", "/api/orders"), ("post", "/api/orders"), ("post", "/api/admin/sync"), ("get", "/api/admin/sync-runs"),
+    ("get", "/api/alerts"), ("post", "/api/alerts"), ("post", "/api/alerts/1/reset"),
+    ("post", "/api/alerts/1/pause"), ("post", "/api/alerts/1/resume"), ("delete", "/api/alerts/1"),
+    ("get", "/api/orders"), ("post", "/api/orders"), ("post", "/api/orders/1/cancel"), ("post", "/api/admin/sync"), ("get", "/api/admin/sync-runs"),
 ])
 def test_everything_personal_requires_auth(client, method, path):
     assert client.request(method, path, json={}).status_code == 401
@@ -101,11 +104,39 @@ class TestAlerts:
         assert pending["triggered_at"] is None and fired["triggered_at"] is not None
         assert [a["id"] for a in client.get("/api/alerts", headers=headers, params={"triggered": True}).json()] == [fired["id"]]
         assert [a["id"] for a in client.get("/api/alerts", headers=headers, params={"triggered": False}).json()] == [pending["id"]]
-        reset = client.post(f"/api/alerts/{fired['id']}/reset", headers=headers).json()
-        assert reset["triggered_at"] is None and reset["triggered_price"] is None and reset["is_active"]
-        assert db.get(PriceAlert, fired["id"]).triggered_listing_id is None
         assert client.delete(f"/api/alerts/{pending['id']}", headers=headers).status_code == 204
         assert [a["id"] for a in client.get("/api/alerts", headers=headers).json()] == [fired["id"]]
+
+    def test_reset_rechecks_the_current_price(self, client, db, headers, catalog, now):
+        fired = client.post("/api/alerts", headers=headers, json={"event_id": catalog["concert"].id, "target_price": 50}).json()
+        db.get(PriceAlert, fired["id"]).triggered_at = fired_at = now - timedelta(days=1)
+        db.flush()
+        again = client.post(f"/api/alerts/{fired['id']}/reset", headers=headers).json()
+        assert again["triggered_price"]["min_price"] == 32.5 and again["is_active"]
+        assert datetime.fromisoformat(again["triggered_at"]) > fired_at
+
+    def test_reset_rearms_when_price_is_above_target(self, client, db, headers, catalog):
+        alert = client.post("/api/alerts", headers=headers, json={"event_id": catalog["concert"].id, "target_price": 50}).json()
+        db.get(PriceAlert, alert["id"]).target_price = 10
+        db.flush()
+        reset = client.post(f"/api/alerts/{alert['id']}/reset", headers=headers).json()
+        assert reset["triggered_at"] is None and reset["triggered_price"] is None and reset["is_active"]
+        assert db.get(PriceAlert, alert["id"]).triggered_listing_id is None
+
+    def test_paused_alerts_do_not_trigger_until_resumed(self, client, db, headers, catalog):
+        alert = client.post("/api/alerts", headers=headers, json={"event_id": catalog["game"].id, "target_price": 10}).json()
+        paused = client.post(f"/api/alerts/{alert['id']}/pause", headers=headers).json()
+        assert paused["is_active"] is False and paused["triggered_at"] is None
+        db.get(PriceAlert, alert["id"]).target_price = 1000
+        db.flush()
+        assert evaluate_alerts(db) == []
+        resumed = client.post(f"/api/alerts/{alert['id']}/resume", headers=headers).json()
+        assert resumed["is_active"] and resumed["triggered_at"] is not None
+
+    def test_pausing_a_triggered_alert_keeps_its_trigger(self, client, headers, catalog):
+        fired = client.post("/api/alerts", headers=headers, json={"event_id": catalog["concert"].id, "target_price": 50}).json()
+        paused = client.post(f"/api/alerts/{fired['id']}/pause", headers=headers).json()
+        assert paused["is_active"] is False and paused["triggered_at"] == fired["triggered_at"]
 
     @pytest.mark.parametrize(("extra", "status"), [
         ({"target_price": 0}, 422), ({"target_price": -1}, 422), ({"target_price": 1.005}, 422),
@@ -122,7 +153,8 @@ class TestAlerts:
 
     def test_other_users_cannot_touch_alerts(self, client, headers, stranger, catalog):
         alert = client.post("/api/alerts", headers=headers, json={"event_id": catalog["game"].id, "target_price": 5}).json()
-        assert client.post(f"/api/alerts/{alert['id']}/reset", headers=stranger).status_code == 404
+        for action in ("reset", "pause", "resume"):
+            assert client.post(f"/api/alerts/{alert['id']}/{action}", headers=stranger).status_code == 404
         assert client.delete(f"/api/alerts/{alert['id']}", headers=stranger).status_code == 404
         assert client.get("/api/alerts", headers=stranger).json() == []
         assert client.post("/api/alerts", headers=headers, json={"movie_id": 999999, "target_price": 5}).status_code == 404
@@ -147,6 +179,19 @@ class TestOrders:
         game_listing = current_listing(db, catalog["game"])
         assert client.post("/api/orders", headers=headers, json={"listing_id": game_listing.id, "quantity": 1}).status_code == 409
 
+    def test_checkout_follows_the_reconciled_event_status(self, client, db, session_factory, headers):
+        source = FakeEventSource("ticketmaster", [tm_event()])
+        run(session_factory, make_clients(source), include_movies=False)
+
+        def order_after(status):
+            source.events = [tm_event(status=status)]
+            run(session_factory, make_clients(source), include_movies=False, force=True)
+            db.expire_all()
+            listing = db.scalar(select(current_listings.c.id).where(current_listings.c.event_id == db.scalar(select(Event.id))))
+            return client.post("/api/orders", headers=headers, json={"listing_id": listing, "quantity": 1}).status_code
+
+        assert [order_after(s) for s in ("cancelled", "scheduled")] == [409, 201]
+
     def test_time_tba_event_today_can_be_ordered_and_alerted(self, client, db, headers, catalog, now):
         midnight = now.replace(hour=0, minute=0, second=0)
         tba = factories.event(db, "Hokies vs Cavaliers", catalog["moss"], midnight)
@@ -165,6 +210,33 @@ class TestOrders:
     def test_quantity_bounds(self, client, db, headers, catalog, quantity, status):
         listing = current_listing(db, catalog["concert"])
         assert client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": quantity}).status_code == status
+
+    def test_cancel_order(self, client, db, headers, stranger, catalog):
+        listing = current_listing(db, catalog["concert"])
+        order = client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": 2}).json()
+        assert client.post(f"/api/orders/{order['id']}/cancel", headers=stranger).status_code == 404
+        cancelled = client.post(f"/api/orders/{order['id']}/cancel", headers=headers)
+        assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+        assert client.post(f"/api/orders/{order['id']}/cancel", headers=headers).status_code == 409
+        assert client.get("/api/orders", headers=headers).json()[0]["status"] == "cancelled"
+        assert client.post("/api/orders/999999/cancel", headers=headers).status_code == 404
+
+    def test_orders_cannot_be_cancelled_once_started(self, client, db, headers, user, catalog, now):
+        event_order = Order(user_id=user.id, listing_id=catalog["past_listing"].id, quantity=1, unit_price=5, currency="USD")
+        started = factories.showtime(db, catalog["lyric"], catalog["movie"], now - timedelta(minutes=1), "9.00")
+        show_listing = db.scalar(select(TicketListing).where(TicketListing.showtime_id == started.id))
+        show_order = Order(user_id=user.id, listing_id=show_listing.id, quantity=1, unit_price=9, currency="USD")
+        db.add_all([event_order, show_order])
+        db.flush()
+        for order in (event_order, show_order):
+            assert client.post(f"/api/orders/{order.id}/cancel", headers=headers).status_code == 409
+
+    def test_orders_for_cancelled_events_can_be_cancelled(self, client, db, headers, catalog):
+        listing = current_listing(db, catalog["game"])
+        order = client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": 1}).json()
+        catalog["game"].status = "cancelled"
+        db.flush()
+        assert client.post(f"/api/orders/{order['id']}/cancel", headers=headers).json()["status"] == "cancelled"
 
     def test_users_only_see_their_own_orders(self, client, db, headers, stranger, catalog):
         listing = current_listing(db, catalog["concert"])

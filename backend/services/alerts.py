@@ -32,7 +32,7 @@ best AS (
 UPDATE price_alerts pa
 SET triggered_at = now(), triggered_listing_id = best.listing_id
 FROM best
-WHERE pa.id = best.alert_id
+WHERE pa.id = best.alert_id AND pa.is_active AND pa.triggered_at IS NULL
 RETURNING pa.id
 """
 

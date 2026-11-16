@@ -24,6 +24,7 @@ from backend.db import Base, CreatedAtMixin, FitsStrings, bigint_pk
 from backend.models.reference import Category
 
 EVENT_STATUSES = ("scheduled", "cancelled", "postponed", "rescheduled")
+STATUS_SEVERITY = ("scheduled", "rescheduled", "postponed", "cancelled")
 DEFAULT_TIMEZONE = "America/New_York"
 LONGEST_LOCAL_DAY = timedelta(hours=25)
 TZ = f"coalesce(timezone, '{DEFAULT_TIMEZONE}')"
@@ -131,6 +132,7 @@ class EventSource(FitsStrings, Base):
     __table_args__ = (
         UniqueConstraint("source_code", "external_id"),
         CheckConstraint(f"sale_status IN {SALE_STATUSES}", name="sale_status_valid"),
+        CheckConstraint(f"status IN {EVENT_STATUSES}", name="status_valid"),
     )
 
     id: Mapped[bigint_pk]
@@ -138,6 +140,7 @@ class EventSource(FitsStrings, Base):
     source_code: Mapped[str] = mapped_column(ForeignKey("sources.code"), nullable=False)
     external_id: Mapped[str] = mapped_column(String(100), nullable=False)
     url: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="scheduled")
     sale_status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="unknown")
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True

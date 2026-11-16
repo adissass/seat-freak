@@ -105,6 +105,7 @@ erDiagram
         varchar source_code FK "unique with external_id"
         varchar external_id
         text url
+        varchar status "this source's event status"
         varchar sale_status "onsale | offsale | soldout | cancelled | unknown"
         timestamptz fetched_at
     }
@@ -244,7 +245,7 @@ The same concert can come from Ticketmaster and SeatGeek with different IDs, nam
 
 - A re-sync is an exact lookup on `(source_code, external_id)`, so repeated syncs are idempotent.
 - One event can carry listings from several sources, which is what makes side-by-side comparison possible.
-- Nothing is lost when records are merged: every source's ID, URL, sale status and `fetched_at` stays in its own row.
+- Nothing is lost when records are merged: every source's ID, URL, status, sale status and `fetched_at` stays in its own row.
 
 `theaters` and `showtimes` only ever come from one source (MovieGlu or seed data), so they keep `(source_code, external_id)` inline.
 
@@ -268,7 +269,7 @@ Two more rules keep merging safe:
 
 Strings from external sources are trimmed to their column length on flush (the `FitsStrings` mixin), so an over-long name is stored truncated instead of dropping the record. Values typed by users are validated by the API instead and never trimmed silently.
 
-When records are merged, the first source to create the event owns its name and start time. Later sources only fill empty fields, except that a cancelled, postponed or rescheduled status from any source is applied.
+When records are merged, the first source to create the event owns its name and start time. Later sources only fill empty fields. Each source's latest status is kept on its `event_sources` row, and the event takes the most severe one (cancelled, then postponed, then rescheduled, then scheduled). An event returns to scheduled once every source reports it as scheduled again. A source's status only changes when that source reports the event again: if a source stops listing an event, its last report stands, so a stale cancellation keeps the event cancelled rather than being silently overridden. Checkout and price alerts read the reconciled `events.status`.
 
 ### Append-only price history
 

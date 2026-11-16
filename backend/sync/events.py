@@ -17,7 +17,7 @@ from backend.models import (
     Venue,
     VenueSource,
 )
-from backend.models.events import LONGEST_LOCAL_DAY, valid_timezone
+from backend.models.events import LONGEST_LOCAL_DAY, STATUS_SEVERITY, valid_timezone
 from backend.sync.matching import (
     RULES,
     EventCandidate,
@@ -197,15 +197,16 @@ def upsert_event(session: Session, data: EventData, now: datetime, rules: MatchR
 
     if event.time_tba and not data.time_tba:
         event.starts_at, event.time_tba = data.starts_at, False
-    if data.status != "scheduled":
-        event.status = data.status
     _fill(event, timezone=valid_timezone(data.timezone), image_url=data.image_url)
     if category is not None and event.category_id is None:
         event.category = category
     link.url = data.url
+    link.status = data.status
     link.sale_status = data.sale_status
     link.fetched_at = now
     session.flush()
+    statuses = session.scalars(select(EventSource.status).where(EventSource.event_id == event.id))
+    event.status = max(statuses, key=STATUS_SEVERITY.index)
 
     seen: set[int] = set()
     existing = {link.performer_id for link in event.performer_links}
