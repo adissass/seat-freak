@@ -1,5 +1,6 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,8 +18,19 @@ from backend.models import (
     Venue,
 )
 
+LOCAL_TZ = "America/New_York"
 PASSWORD = "password123"
 PASSWORD_HASH = "$2b$04$e2cilKpw/nAOwWx.CYFXpORLwp2zzZgUaanZBOGRNg61md7btqShK"
+
+
+def tba_event_today(db: Session, name: str, venue_obj: Venue, now: datetime, days: int = 0) -> Event:
+    """A time-TBA event stored like the sync stores one: local midnight of today (+ days) in its timezone."""
+    tz = ZoneInfo(LOCAL_TZ)
+    day = now.astimezone(tz).date().toordinal() + days
+    obj = event(db, name, venue_obj, datetime.combine(datetime.fromordinal(day).date(), time.min, tzinfo=tz))
+    obj.time_tba, obj.timezone = True, LOCAL_TZ
+    db.flush()
+    return obj
 
 
 def user(db: Session, email: str, is_admin: bool = False) -> User:

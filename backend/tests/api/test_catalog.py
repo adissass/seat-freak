@@ -101,12 +101,8 @@ class TestEvents:
         assert client.get(f"/api/events/{top.id}").json()["parent_category"] is None
 
     def test_time_tba_events_today_stay_listed_and_flagged(self, client, catalog, db, now):
-        midnight = now.replace(hour=0, minute=0, second=0)
-        tba = factories.event(db, "Hokies vs Cavaliers", catalog["moss"], midnight)
-        tba.time_tba = True
-        past_tba = factories.event(db, "Yesterday TBA", catalog["moss"], midnight - timedelta(days=2))
-        past_tba.time_tba = True
-        db.flush()
+        tba = factories.tba_event_today(db, "Hokies vs Cavaliers", catalog["moss"], now)
+        factories.tba_event_today(db, "Yesterday TBA", catalog["moss"], now, days=-1)
         listed = {e["name"]: e["time_tba"] for e in client.get("/api/events").json()["items"]}
         assert listed["Hokies vs Cavaliers"] is True and listed["Hollow Pines Live"] is False
         assert "Yesterday TBA" not in listed
