@@ -14,6 +14,7 @@ from backend.sync.matching import (
     VenueCandidate,
     best_event_match,
     best_venue_match,
+    conflicting_qualifiers,
     distance_km,
     name_similarity,
     performer_key,
@@ -236,3 +237,21 @@ class TestExactNameVenues:
         seeded = venue(1, "Lane Stadium", lat=37.2199, lon=-80.4180)
         assert best_venue_match(far, [seeded], MatchRules(venue_exact_name_max_distance_km=1.0)) is None
         assert best_venue_match(venue(0, "Lane Stadium", city="Roanoke"), [seeded]) is None
+
+
+@pytest.mark.parametrize(("a", "b", "conflict"), [
+    ("Comedy Night: Early Show", "Comedy Night: Late Show", True),
+    ("Hamlet (Matinee)", "Hamlet - Evening Performance", True),
+    ("Comedy Night: Early Show", "Comedy Night - early show", False),
+    ("Comedy Night: Early Show", "Comedy Night", False),
+    ("Star City Comedy Late Night", "Star City Comedy Late Night", False),
+    ("Bisons vs Rails", "Rails at Bisons", False),
+])
+def test_conflicting_performance_qualifiers(a, b, conflict):
+    assert conflicting_qualifiers(a, b) is conflict
+
+
+def test_early_and_late_shows_within_the_window_stay_separate():
+    early = ev(1, "Comedy Night: Early Show")
+    assert best_event_match(ev(0, "Comedy Night: Late Show", delta=timedelta(hours=2)), [early]) is None
+    assert best_event_match(ev(0, "Comedy Night", delta=timedelta(hours=2)), [early]) == 1

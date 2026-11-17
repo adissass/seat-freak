@@ -25,6 +25,7 @@ class MatchRules:
 RULES = MatchRules()
 
 STOPWORDS = frozenset({"the", "a", "an", "and", "at", "vs", "v", "versus", "with", "feat", "ft", "featuring", "presents"})
+EXCLUSIVE_QUALIFIERS = (frozenset({"early", "late"}), frozenset({"matinee", "evening"}))
 
 
 @dataclass(frozen=True)
@@ -105,8 +106,16 @@ def same_slot(a: EventCandidate, b: EventCandidate, rules: MatchRules = RULES) -
     return abs(a.starts_at - b.starts_at) <= rules.event_start_window
 
 
+def conflicting_qualifiers(a: str, b: str) -> bool:
+    """Both names mark a performance and the marks differ, e.g. "Early Show" vs "Late Show"."""
+    ta, tb = tokens(a), tokens(b)
+    return any(ta & group and tb & group and ta & group != tb & group for group in EXCLUSIVE_QUALIFIERS)
+
+
 def event_match_score(event: EventCandidate, other: EventCandidate, rules: MatchRules = RULES) -> float | None:
     if event.venue_id != other.venue_id or not same_slot(event, other, rules):
+        return None
+    if conflicting_qualifiers(event.name, other.name):
         return None
     score = name_similarity(event.name, other.name)
     return score if score >= rules.event_name_threshold else None

@@ -269,7 +269,10 @@ Name similarity is the mean of the overlap coefficient and the Jaccard index ove
 Two more rules keep merging safe:
 
 - **A source never duplicates itself.** Rows that a source already links to are never match candidates for that same source. Without this, a source's 7pm and 9pm performances of "Hamlet", or two rooms of one arts center, would be merged.
+- **Different performances stay apart.** Names marking different performances of one show (`early` vs `late`, `matinee` vs `evening`) never match, even inside the time window. A name with no such word can still match either one.
 - **Syncs are serialized.** Each source's sync transaction takes a Postgres advisory lock (`pg_advisory_xact_lock`). Two sources syncing at once therefore can't both miss each other's uncommitted event and create duplicates.
+
+The rules are measured against a labelled benchmark of real-format Ticketmaster and SeatGeek records: see [matching-benchmark.md](matching-benchmark.md).
 
 Strings from external sources are trimmed to their column length on flush (the `FitsStrings` mixin), so an over-long name is stored truncated instead of dropping the record. Values typed by users are validated by the API instead and never trimmed silently.
 
