@@ -32,9 +32,13 @@ export function AppShell() {
             <Brand stacked />
           </Link>
           <nav aria-label="Main navigation" className="main-nav">
-            <NavLink to="/" end>
-              Explore events
+            <NavLink to="/" end aria-label="Explore events">
+              <span className="nav-full">Explore events</span>
+              <span className="nav-short" aria-hidden="true">
+                Events
+              </span>
             </NavLink>
+            <NavLink to="/movies">Movies</NavLink>
             <NavLink to="/saved">
               <Bookmark aria-hidden="true" />
               Saved<span className="saved-count">{saved.size}</span>
@@ -52,7 +56,7 @@ export function AppShell() {
             <Brand />
           </Link>
           <p>
-            Fictional events. Illustrative USD prices.
+            Fictional events and movies. Illustrative USD prices.
             <br />
             No payments, reservations, or backend connection.
           </p>
