@@ -20,31 +20,6 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
--- Name: categories; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.categories (
-    id integer NOT NULL,
-    name character varying(100) NOT NULL,
-    parent_id integer
-);
-
-
---
--- Name: categories_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.categories ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.categories_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-
---
 -- Name: ticket_listings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -84,19 +59,6 @@ CREATE VIEW public.current_listings AS
 
 
 --
--- Name: event_performers; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.event_performers (
-    event_id bigint NOT NULL,
-    performer_id bigint NOT NULL,
-    billing_order smallint DEFAULT '1'::smallint NOT NULL,
-    is_headliner boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_event_performers_billing_order_positive CHECK ((billing_order >= 1))
-);
-
-
---
 -- Name: event_sources; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -111,6 +73,66 @@ CREATE TABLE public.event_sources (
     status character varying(16) DEFAULT 'scheduled'::character varying NOT NULL,
     CONSTRAINT ck_event_sources_sale_status_valid CHECK (((sale_status)::text = ANY ((ARRAY['onsale'::character varying, 'offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying, 'unknown'::character varying])::text[]))),
     CONSTRAINT ck_event_sources_status_valid CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'postponed'::character varying, 'rescheduled'::character varying])::text[])))
+);
+
+
+--
+-- Name: available_listings; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.available_listings AS
+ SELECT id,
+    event_id,
+    showtime_id,
+    source_code,
+    min_price,
+    max_price,
+    currency,
+    url,
+    fetched_at
+   FROM public.current_listings cl
+  WHERE ((event_id IS NULL) OR (NOT (EXISTS ( SELECT 1
+           FROM public.event_sources es
+          WHERE ((es.event_id = cl.event_id) AND ((es.source_code)::text = (cl.source_code)::text) AND ((es.sale_status)::text = ANY ((ARRAY['offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying])::text[])))))) OR (EXISTS ( SELECT 1
+           FROM public.event_sources es
+          WHERE ((es.event_id = cl.event_id) AND ((es.source_code)::text = (cl.source_code)::text) AND ((es.sale_status)::text <> ALL ((ARRAY['offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying])::text[]))))));
+
+
+--
+-- Name: categories; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.categories (
+    id integer NOT NULL,
+    name character varying(100) NOT NULL,
+    parent_id integer
+);
+
+
+--
+-- Name: categories_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.categories ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.categories_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: event_performers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.event_performers (
+    event_id bigint NOT NULL,
+    performer_id bigint NOT NULL,
+    billing_order smallint DEFAULT '1'::smallint NOT NULL,
+    is_headliner boolean DEFAULT false NOT NULL,
+    CONSTRAINT ck_event_performers_billing_order_positive CHECK ((billing_order >= 1))
 );
 
 

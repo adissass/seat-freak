@@ -75,6 +75,15 @@ current_listings = Table(
     Column("fetched_at", DateTime(timezone=True)),
 )
 
+available_listings = Table(
+    "available_listings",
+    view_metadata,
+    *(Column(c.name, c.type, primary_key=c.primary_key) for c in current_listings.columns),
+)
+"""Current listings whose seller is still selling (migration 0006): offers that can be shown as cheapest,
+trigger alerts and be ordered. Event listings are excluded when their source's event_sources rows are all
+offsale, soldout or cancelled; unknown or missing sale status and showtime listings stay available."""
+
 CURRENT_LISTINGS_SQL = """
 CREATE VIEW current_listings AS
 SELECT DISTINCT ON (event_id, showtime_id, source_code)

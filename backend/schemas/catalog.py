@@ -58,6 +58,7 @@ class EventSourceOut(BaseModel):
     external_id: str
     url: str | None
     sale_status: str
+    available: bool
     fetched_at: datetime
     current_price: PriceOut | None
 
