@@ -307,6 +307,7 @@ CREATE TABLE public.orders (
     currency character varying(3) NOT NULL,
     status character varying(16) DEFAULT 'confirmed'::character varying NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    idempotency_key character varying(128),
     CONSTRAINT ck_orders_currency_iso CHECK (((currency)::text ~ '^[A-Z]{3}$'::text)),
     CONSTRAINT ck_orders_quantity_range CHECK (((quantity >= 1) AND (quantity <= 10))),
     CONSTRAINT ck_orders_status_valid CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'confirmed'::character varying, 'cancelled'::character varying])::text[]))),
@@ -893,6 +894,14 @@ ALTER TABLE ONLY public.movies
 
 ALTER TABLE ONLY public.movies
     ADD CONSTRAINT uq_movies_tmdb_id UNIQUE (tmdb_id);
+
+
+--
+-- Name: orders uq_orders_user_id_idempotency_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders
+    ADD CONSTRAINT uq_orders_user_id_idempotency_key UNIQUE (user_id, idempotency_key);
 
 
 --

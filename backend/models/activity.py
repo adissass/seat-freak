@@ -82,10 +82,12 @@ class Order(CreatedAtMixin, Base):
         CheckConstraint("unit_price >= 0", name="unit_price_nonneg"),
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="currency_iso"),
         CheckConstraint(f"status IN {ORDER_STATUSES}", name="status_valid"),
+        UniqueConstraint("user_id", "idempotency_key"),
     )
 
     id: Mapped[bigint_pk]
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
     listing_id: Mapped[int] = mapped_column(ForeignKey("ticket_listings.id", ondelete="RESTRICT"), index=True, nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)

@@ -110,7 +110,7 @@ Order response projection after the additive fields:
 
 Frontend request helper: check HTTP status before treating data as success, handle 204 without JSON parsing, normalize string/array detail without dumping validation input/context into the UI, and offer useful generic errors for network/non-JSON/5xx failures. Do not log credentials. 403 is permission denial, 404 missing/not-owned/stale price, 409 state conflict, 422 invalid input. Refresh affected data and require a new explicit selection when seller/price changes.
 
-## Order retry contract — proposed for #22, not currently implemented
+## Order retry contract (implemented in #22)
 POST /orders body stays {"listing_id":7,"quantity":2}. New UI submissions send Idempotency-Key: <crypto.randomUUID()>; the backend accepts printable ASCII keys of 1–128 characters. Missing keys retain legacy behavior; the new checkout UI always supplies one.
 
 Key uniqueness is per authenticated user and normalized request (listing_id, quantity). First successful request returns 201 and OrderOut. A replay of the same user/key/body returns 200 and the same order id with its current persisted status, even if the listing later changes or the order was cancelled. It must never create a replacement order. Concurrent identical requests settle on that single order transaction.
@@ -121,7 +121,9 @@ Reusing a successful key with a different listing/quantity returns 409:
 ```
 Invalid key format returns 422. Different users' keys do not reveal one another's data. New intentional purchases require new keys. Persist successful key/request identity atomically with the order; failed attempts do not permanently claim a successful replay. Keep successful replay identity for the lifetime of the order; no expiry/cleanup service is required for this project.
 
-Generate and retain the key before sending. Retry uncertain submissions with the same key; changing listing/quantity is a new explicit submission. Do not enable automatic POST retries before #22 lands. The current API ignores an unknown header and remains non-idempotent: merely sending this header today provides no safety.
+Generate and retain the key before sending. Retry uncertain submissions with the same key; changing listing/quantity is a new explicit submission. The key is stored on the order row (`orders.idempotency_key`, unique per user), so it exists exactly when the order does: a request that fails validation, availability or a 404 claims nothing and the same key can be used again. Concurrent identical submissions settle on that unique index: one returns 201, the rest return 200 with the same order.
+
+Example: `POST /api/orders` with `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000` and `{"listing_id":7,"quantity":2}` returns 201 with order 41; sending it again returns 200 with order 41; sending the same key with `"quantity":3` returns 409; sending `Idempotency-Key: ` (empty) returns 422.
 
 ## Verification and handoff
 #20: validate additive fields through OpenAPI and actual API responses, including non-default timezone, missing source timezone, TBA event, ordinary event, showtime receipt and watchlist summary. Existing API tests and full backend coverage gate must pass after approval/implementation. Link this document from frontend/README.md and README.md.

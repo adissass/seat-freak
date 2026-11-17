@@ -75,6 +75,19 @@ def test_simultaneous_orders_each_succeed_exactly_once(live, world):
         assert db.scalar(select(func.count(TicketListing.id))) == 1
 
 
+def test_simultaneous_retries_with_one_idempotency_key_create_one_order(live, world):
+    headers = world["headers"] | {"Idempotency-Key": "double-click"}
+
+    def submit(_):
+        response = live.http.post("/api/orders", headers=headers, json={"listing_id": world["listing_id"], "quantity": 2})
+        return response.status_code, response.json()["id"]
+
+    results = hammer(submit)
+    assert Counter(status for status, _ in results.elements()) == Counter({201: 1, 200: WORKERS - 1})
+    assert len({order_id for _, order_id in results}) == 1
+    assert count(live.factory, Order) == 1
+
+
 def test_simultaneous_registrations_with_one_email(live):
     body = {"email": "same@example.com", "password": "password123", "display_name": "Same"}
     statuses = hammer(lambda _: live.http.post("/api/auth/register", json=body).status_code, n=10)

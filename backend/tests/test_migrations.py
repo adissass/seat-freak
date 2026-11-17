@@ -16,6 +16,8 @@ INSERT INTO event_sources (event_id, source_code, external_id, sale_status) SELE
 INSERT INTO ticket_listings (event_id, source_code, min_price, currency) SELECT id, 'seed', 10, 'USD' FROM events;
 INSERT INTO orders (user_id, listing_id, quantity, unit_price, currency, status)
     SELECT u.id, l.id, 1, 10, 'USD', 'pending' FROM users u, ticket_listings l;
+INSERT INTO orders (user_id, listing_id, quantity, unit_price, currency, status)
+    SELECT u.id, l.id, 2, 10, 'USD', 'confirmed' FROM users u, ticket_listings l;
 """
 
 
@@ -44,7 +46,9 @@ def test_upgrade_keeps_soldout_sources_and_pending_orders_from_earlier_revisions
     command.upgrade(config, "head")
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT sale_status FROM event_sources")) == "soldout"
-        assert conn.scalar(text("SELECT status FROM orders")) == "pending"
+        assert conn.execute(text("SELECT status, idempotency_key FROM orders ORDER BY id")).all() == [
+            ("pending", None), ("confirmed", None),
+        ]
 
 
 def test_every_migration_downgrades_and_upgrades_again(scratch_database):
