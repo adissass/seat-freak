@@ -24,7 +24,7 @@ Event listing_id identifies a price snapshot, not a seat or an event. Watchlist 
 |---|---|---|
 | Authentication | POST /auth/register, POST /auth/login, GET /auth/me | Register returns UserOut (201), not a token. Login returns TokenOut (200). |
 | Events | GET /events, GET /events/{id} | Catalog is Page[EventSummary]; details include sources and price history. |
-| Comparison | GET /cheapest/events/{id} | cheapest can be null; by_source holds price rows. Availability consistency is pending #21. |
+| Comparison | GET /cheapest/events/{id} | cheapest can be null; by_source holds only sellers still selling (see #21). |
 | Movies | GET /movies, GET /movies/{id}, GET /movies/{id}/showtimes | Catalog is paginated; showtimes are an array. Missing metadata/prices remain null. |
 | Movie comparison | GET /cheapest/movies/{id} | Movie estimates are not verified seller quotes. |
 | Saved items | GET/POST /watchlist, DELETE /watchlist/{savedItemId} | Target has exactly one of event_id/movie_id. DELETE returns 204, no JSON. |
@@ -47,9 +47,9 @@ Money fields are JSON numbers serialized from DB Decimal; keep existing wire com
 
 null price means unknown; null current_price/cheapest means no quoted/eligible offer. Never coerce missing values to zero. min_price is a starting price, not a guaranteed exact-seat quote or fee-inclusive total. source=seed means illustrative estimated pricing. Source name alone does not prove live availability or provider access. Labels should say current stored price, seed estimate, or unavailable as appropriate.
 
-PriceOut.fetched_at is the price snapshot timestamp; unchanged-price syncs can leave it older than the source's last fetched_at. Keep those meanings distinct. EventSourceOut.sale_status describes source availability; multiple source rows from one seller can exist. Use #21's centralized policy rather than independently reimplementing it in React.
+PriceOut.fetched_at is the price snapshot timestamp; unchanged-price syncs can leave it older than the source's last fetched_at. Keep those meanings distinct. EventSourceOut.sale_status describes source availability; multiple source rows from one seller can exist. EventSourceOut.available is the centralized policy (#21) applied per seller: use it rather than reimplementing the rule in React.
 
-Existing checkout permits onsale/unknown or no matching status row, and permits a seller while any matching source link is available; offsale/soldout/cancelled-only sellers are rejected. Cancelled/started events and started showtimes are rejected. Unknown is not a verification claim. History must remain visible without making unavailable offers actionable. Search/cheapest/alert eligibility still needs #21; do not document that work as already complete.
+Existing checkout permits onsale/unknown or no matching status row, and permits a seller while any matching source link is available; offsale/soldout/cancelled-only sellers are rejected. Cancelled/started events and started showtimes are rejected. Unknown is not a verification claim. History must remain visible without making unavailable offers actionable. Search summaries, price filter/sort, cheapest and alert eligibility apply the same policy (#21): an unavailable seller's last price stays in event detail and history but is never offered as cheapest, used for alerts or orderable.
 
 Do not invent fees, ticket ownership, reservations, refunds or real payments. API order totals are the simulated unit_price times quantity.
 
@@ -84,7 +84,7 @@ Unknown-price comparison (complete):
 
 Unavailable source projection; history may still contain a price:
 ```json
-{"source":"ticketmaster","sale_status":"soldout","current_price":null}
+{"source":"ticketmaster","sale_status":"soldout","available":false,"current_price":null}
 ```
 
 Complete protected-request 401:

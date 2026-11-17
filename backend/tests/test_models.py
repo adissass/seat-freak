@@ -31,7 +31,7 @@ def assert_rejected(db, obj):
 def test_migration_creates_every_model_table_and_view(db):
     inspector = inspect(db.connection())
     assert set(Base.metadata.tables) <= set(inspector.get_table_names())
-    assert "current_listings" in inspector.get_view_names()
+    assert {"current_listings", "available_listings"} <= set(inspector.get_view_names())
     assert db.execute(select(1).select_from(current_listings)).first() is None
 
 
