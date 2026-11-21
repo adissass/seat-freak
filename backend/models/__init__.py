@@ -1,7 +1,7 @@
 from backend.models.activity import Order, PriceAlert, SavedItem, SyncRun
 from backend.models.events import Event, EventPerformer, EventSource, Performer, PerformerSource, Venue, VenueSource
 from backend.models.movies import Movie, MovieGenre, MovieSource, Showtime, Theater
-from backend.models.pricing import TicketListing, current_listings
+from backend.models.pricing import TicketListing, available_listings, current_listings
 from backend.models.reference import Category, Genre, Source
 from backend.models.user import User
 
@@ -27,5 +27,6 @@ __all__ = [
     "User",
     "Venue",
     "VenueSource",
+    "available_listings",
     "current_listings",
 ]

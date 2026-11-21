@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, aliased
 
 from backend.config import get_settings
 from backend.db import contains
-from backend.models import Category, Event, Movie, Showtime, Theater, Venue, current_listings
+from backend.models import Category, Event, Movie, Showtime, Theater, Venue, available_listings, current_listings
 from backend.models.events import LONGEST_LOCAL_DAY
 from backend.schemas.catalog import EventSummary, PriceOut, ShowtimeOut, TheaterOut
 
@@ -23,8 +23,8 @@ def price_out(row) -> PriceOut:
 
 
 def cheapest_for(event_id):
-    """Cheapest current listing for one event; LATERAL so Postgres probes the listing index per event."""
-    cl = current_listings.c
+    """Cheapest available listing for one event; LATERAL so Postgres probes the listing index per event."""
+    cl = available_listings.c
     return (
         select(cl.min_price, cl.currency, cl.source_code)
         .where(cl.event_id == event_id)
@@ -119,10 +119,11 @@ def event_summaries(session: Session, event_ids: list[int]) -> dict[int, EventSu
     return {r.Event.id: event_summary(r) for r in session.execute(query.where(Event.id.in_(event_ids)))}
 
 
-def current_prices_for_event(session: Session, event_id: int) -> list[PriceOut]:
-    cl = current_listings.c
+def current_prices_for_event(session: Session, event_id: int, *, available_only: bool = True) -> list[PriceOut]:
+    """Latest price per source, cheapest first; only sellers still selling unless available_only is False."""
+    view = available_listings if available_only else current_listings
     rows = session.execute(
-        select(current_listings).where(cl.event_id == event_id).order_by(cl.min_price, cl.source_code)
+        select(view).where(view.c.event_id == event_id).order_by(view.c.min_price, view.c.source_code)
     ).all()
     return [price_out(r) for r in rows]
 
@@ -148,9 +149,9 @@ def resolve_zip(session: Session, postal_code: str) -> tuple[float, float] | Non
 
 
 def cheapest_per_showtime():
-    cl = current_listings.c
+    cl = available_listings.c
     return (
-        select(current_listings)
+        select(available_listings)
         .where(cl.showtime_id.is_not(None))
         .ext(distinct_on(cl.showtime_id))
         .order_by(cl.showtime_id, cl.min_price, cl.fetched_at.desc(), cl.id)

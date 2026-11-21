@@ -7,8 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from backend.api.deps import DB, CurrentUser
 from backend.api.watchlist import get_owned
 from backend.config import get_settings
-from backend.models import Event, EventSource, Order, Showtime, TicketListing, current_listings
-from backend.models.events import UNAVAILABLE_SALE_STATUSES
+from backend.models import Event, Order, Showtime, TicketListing, available_listings, current_listings
 from backend.schemas.activity import OrderIn, OrderOut
 from backend.schemas.common import PathId
 
@@ -79,10 +78,7 @@ def cancel_order(order_id: PathId, user: CurrentUser, db: DB) -> OrderOut:
 
 
 def _seller_available(db: Session, listing: TicketListing) -> bool:
-    statuses = db.scalars(select(EventSource.sale_status).where(
-        EventSource.event_id == listing.event_id, EventSource.source_code == listing.source_code,
-    )).all()
-    return not statuses or any(s not in UNAVAILABLE_SALE_STATUSES for s in statuses)
+    return db.scalar(select(available_listings.c.id).where(available_listings.c.id == listing.id)) is not None
 
 
 def _started(db: Session, listing: TicketListing) -> bool:

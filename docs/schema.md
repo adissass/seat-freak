@@ -284,7 +284,13 @@ FROM ticket_listings
 ORDER BY event_id, showtime_id, source_code, fetched_at DESC, id DESC;
 ```
 
-Search, "cheapest", alerts and orders all read from the view. Price trends come from the full table (`docs/queries.sql` #2 and #3). The covering index `(event_id, showtime_id, source_code, fetched_at DESC, id DESC) INCLUDE (min_price, currency)` serves both. Event search joins the cheapest price with a `LATERAL ... LIMIT 1` per event instead of computing it for every event. With 10k events and 100k snapshots, the default search runs in about 0.5 ms of database time.
+Search, "cheapest", alerts and orders read the narrower view `available_listings` (below); event detail shows every seller's latest snapshot from `current_listings`. Price trends come from the full table (`docs/queries.sql` #2 and #3). The covering index `(event_id, showtime_id, source_code, fetched_at DESC, id DESC) INCLUDE (min_price, currency)` serves both. Event search joins the cheapest price with a `LATERAL ... LIMIT 1` per event instead of computing it for every event. With 10k events and 100k snapshots, the default search runs in about 0.5 ms of database time.
+
+### Seller availability
+
+A seller's latest snapshot stays in `current_listings` after the seller stops selling, because no new price arrives to replace it. The view `available_listings` (migration `0006`) keeps only the snapshots that can still be acted on. An event listing is excluded when every `event_sources` row for that event and the listing's source is `offsale`, `soldout` or `cancelled`. It stays available when at least one of those rows is `onsale` or `unknown`, or when the seller has no row at all (for example seed prices on an event another source created). Showtime listings have no sale status and are always available.
+
+This one view is the policy: search summaries, the price filter and price sort, `GET /api/cheapest/events/{id}` (`cheapest` and `by_source`), price-alert evaluation and checkout all read it. An event whose sellers have all stopped selling has no cheapest offer (`null`, never zero) and can't trigger an alert or be ordered. Event detail still lists every seller, with its latest price, `sale_status` and an `available` flag computed by the same rule, so history stays visible without looking actionable. Cancelled and already started events keep their existing restrictions on top of this.
 
 ### One table, two kinds of target
 
