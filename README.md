@@ -123,6 +123,18 @@ The tests need the Docker database running. They rebuild a separate `seatfreak_t
 
 A Locust load test for the search, cheapest and detail endpoints is in [`loadtest/`](loadtest/README.md).
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request to `main`, on pushes to `main`, and on demand. It needs no secrets or provider keys: a random JWT secret is generated per run and the tests use an isolated PostgreSQL 16 service.
+
+| Check name | What it runs |
+|---|---|
+| `backend (python 3.12)` | pinned `backend/requirements.txt`, `alembic upgrade head` on an empty database, then the full backend suite with the 100% coverage gate (migration, concurrency and volume tests included) |
+| `backend (python 3.13)` | the same on Python 3.13 |
+| `frontend (build and browser tests)` | `npm ci` from the lockfile, `npm run build`, then the Playwright tests on desktop and mobile Chromium |
+
+When a job fails it uploads its reports as artifacts: JUnit XML and coverage for the backend, and Playwright traces and screenshots for the frontend. Those three check names are what branch protection would require. Changing branch protection is up to the repository admins.
+
 See [the frontend API contract](docs/frontend-api-contract.md) for UI integration
 decisions, response examples, and pending implementation boundaries.
 
