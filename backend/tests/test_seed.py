@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import func, select
 
 from backend.db import Base
-from backend.models import Event, Order, PriceAlert, Showtime, TicketListing, User
+from backend.models import Event, Order, PriceAlert, Showtime, Source, TicketListing, User
 from database.seeds import seed as seed_module
 from database.seeds.seed import TZ, seed, seed_ticket_price
 
@@ -21,11 +21,13 @@ def table_counts(db) -> dict[str, int]:
 
 def test_seed_loads_a_consistent_demo_dataset(db):
     counts = seed(db)
-    assert counts["events"] == db.scalar(select(func.count(Event.id))) == 14
+    assert counts["events"] + counts["scenario_events"] == db.scalar(select(func.count(Event.id))) == 14 + 7
     assert counts["users"] == 6 and counts["theaters"] == 3
-    assert counts["showtimes"] == db.scalar(select(func.count(Showtime.id)))
+    assert counts["showtimes"] + counts["scenario_showtimes"] == db.scalar(select(func.count(Showtime.id)))
     assert counts["alerts_triggered"] == db.scalar(select(func.count(PriceAlert.id)).where(PriceAlert.triggered_at.is_not(None)))
-    assert db.scalars(select(TicketListing.source_code).distinct()).all() == ["seed"]
+    sources = set(db.scalars(select(TicketListing.source_code).distinct()))
+    assert sources == {"seed", "demo-seller-a", "demo-seller-b"}
+    assert db.scalars(select(Source.kind).where(Source.code.in_(sources)).distinct()).all() == ["internal"]
     admin = db.scalar(select(User).where(User.email == "admin@example.com"))
     assert admin.is_admin
     assert db.scalar(select(func.min(Order.unit_price))) >= 0
@@ -84,7 +86,7 @@ def test_movies_come_from_the_tmdb_snapshot_without_invented_runtimes(db):
 
     seed(db)
     snapshot = snapshot_movies()
-    movies = db.scalars(select(Movie).order_by(Movie.id)).all()
+    movies = db.scalars(select(Movie).where(Movie.tmdb_id.is_not(None)).order_by(Movie.id)).all()
     assert len(snapshot) == len(movies) == 20
     assert [m.tmdb_id for m in movies] == [m.tmdb_id for m in snapshot]
     assert all(m.runtime_minutes is None and m.metadata_fetched_at is None for m in movies)
