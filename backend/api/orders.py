@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Response, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from backend.api.deps import DB, CurrentUser
@@ -12,6 +14,12 @@ from backend.schemas.activity import OrderIn, OrderOut
 from backend.schemas.common import PathId
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+IdempotencyKey = Annotated[
+    str | None,
+    Header(alias="Idempotency-Key", pattern=r"^[\x20-\x7E]{1,128}$",
+           description="Client-generated key; retries with the same key and body return the original order"),
+]
 
 
 def _query():
@@ -40,8 +48,21 @@ def _out(order: Order) -> OrderOut:
     )
 
 
+def _replay(db: Session, user_id: int, key: str, body: OrderIn, response: Response) -> OrderOut | None:
+    """The order already created with this key, if any; a key reused for a different order is a 409."""
+    order = db.scalar(_query().where(Order.user_id == user_id, Order.idempotency_key == key))
+    if order is None:
+        return None
+    if (order.listing_id, order.quantity) != (body.listing_id, body.quantity):
+        raise HTTPException(409, "Idempotency key reused with different order details")
+    response.status_code = status.HTTP_200_OK
+    return _out(order)
+
+
 @router.post("", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
-def create_order(body: OrderIn, user: CurrentUser, db: DB) -> OrderOut:
+def create_order(body: OrderIn, user: CurrentUser, db: DB, response: Response, key: IdempotencyKey = None) -> OrderOut:
+    if key is not None and (replayed := _replay(db, user.id, key, body, response)):
+        return replayed
     listing = db.scalar(
         select(TicketListing).where(
             TicketListing.id == body.listing_id,
@@ -58,10 +79,17 @@ def create_order(body: OrderIn, user: CurrentUser, db: DB) -> OrderOut:
             raise HTTPException(409, "This seller is no longer selling tickets for this event")
     elif _started(db, listing):
         raise HTTPException(409, "This showtime has already started")
-    order = Order(user_id=user.id, listing_id=listing.id, quantity=body.quantity,
+    order = Order(user_id=user.id, listing_id=listing.id, quantity=body.quantity, idempotency_key=key,
                   unit_price=listing.min_price, currency=listing.currency, status="confirmed")
     db.add(order)
-    db.commit()
+    if key is None:
+        db.commit()
+    else:
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return _replay(db, user.id, key, body, response)
     return _out(db.scalar(_query().where(Order.id == order.id)))
 
 
