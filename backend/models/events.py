@@ -24,6 +24,7 @@ from backend.db import Base, CreatedAtMixin, FitsStrings, bigint_pk
 from backend.models.reference import Category
 
 EVENT_STATUSES = ("scheduled", "cancelled", "postponed", "rescheduled")
+BOOKING_EVENT_TYPES = ("movie", "concert", "sports")
 STATUS_SEVERITY = ("scheduled", "rescheduled", "postponed", "cancelled")
 DEFAULT_TIMEZONE = "America/New_York"
 LONGEST_LOCAL_DAY = timedelta(hours=25)
@@ -94,6 +95,11 @@ class VenueSource(FitsStrings, Base):
 class Event(FitsStrings, CreatedAtMixin, Base):
     __tablename__ = "events"
     __table_args__ = (
+        UniqueConstraint("id", "venue_id"),
+        CheckConstraint(f"event_type IN {BOOKING_EVENT_TYPES}", name="booking_type_valid"),
+        CheckConstraint("max_tickets_per_user > 0", name="booking_limit_positive"),
+        CheckConstraint("NOT booking_enabled OR (event_type IS NOT NULL AND max_tickets_per_user IS NOT NULL "
+                        "AND resale_enabled IS NOT NULL AND NOT time_tba)", name="booking_configured"),
         CheckConstraint(f"status IN {EVENT_STATUSES}", name="status_valid"),
         CheckConstraint("ends_at IS NULL OR ends_at >= starts_at", name="ends_after_start"),
         Index("ix_events_venue_starts_at", "venue_id", "starts_at"),
@@ -111,6 +117,10 @@ class Event(FitsStrings, CreatedAtMixin, Base):
     available_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), Computed(AVAILABLE_UNTIL_SQL, persisted=True))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="scheduled")
     image_url: Mapped[str | None] = mapped_column(Text)
+    event_type: Mapped[str | None] = mapped_column(String(20))
+    max_tickets_per_user: Mapped[int | None] = mapped_column(Integer)
+    resale_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    booking_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )

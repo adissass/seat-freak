@@ -80,6 +80,7 @@ class Theater(FitsStrings, CreatedAtMixin, Base):
     )
 
     id: Mapped[bigint_pk]
+    venue_id: Mapped[int | None] = mapped_column(ForeignKey("venues.id", ondelete="RESTRICT"), index=True)
     source_code: Mapped[str] = mapped_column(ForeignKey("sources.code"), nullable=False)
     external_id: Mapped[str] = mapped_column(String(100), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -102,6 +103,7 @@ class Showtime(FitsStrings, CreatedAtMixin, Base):
     )
 
     id: Mapped[bigint_pk]
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id", ondelete="RESTRICT"), unique=True)
     theater_id: Mapped[int] = mapped_column(ForeignKey("theaters.id", ondelete="CASCADE"), nullable=False)
     movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id", ondelete="CASCADE"), nullable=False)
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

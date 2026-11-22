@@ -65,7 +65,7 @@ def test_export_schema_writes_schema_and_reference_rows(monkeypatch, tmp_path, c
     def fake_run(command, **kwargs):
         commands.append(command)
         if "--schema-only" in command:
-            out = "\\restrict abc\n-- Dumped by pg_dump\nCREATE TABLE public.sources ();\n\\unrestrict abc\n"
+            out = "\\restrict abc\n-- Dumped by pg_dump\nSET transaction_timeout = 0;\nCREATE TABLE public.sources ();\n\\unrestrict abc\n"
         else:
             out = "SET x = 1;\nINSERT INTO public.sources VALUES ('seed');\n"
         return subprocess.CompletedProcess(command, 0, stdout=out)
@@ -77,6 +77,7 @@ def test_export_schema_writes_schema_and_reference_rows(monkeypatch, tmp_path, c
     text = target.read_text()
     assert "CREATE TABLE public.sources" in text and "INSERT INTO public.sources VALUES ('seed');" in text
     assert "restrict" not in text and "Dumped" not in text and "SET x" not in text
+    assert "transaction_timeout" not in text
     assert commands[0][: len(expected_prefix) - 1] == expected_prefix[:-1]
     assert commands[0][len(expected_prefix) - 1].startswith(expected_prefix[-1])
     assert f"Wrote {target}" in capsys.readouterr().out

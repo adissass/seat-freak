@@ -1,6 +1,6 @@
 # Seat Freak database schema
 
-This describes the **implemented catalog and legacy-order schema**, not the target booking model. See the [reconciliation](dbms/schema-reconciliation.md) and [booking plan](dbms/booking-implementation-plan.md) for missing seats, inventory, holds, payments and resale.
+This describes the implemented catalog, legacy orders and revision `0008` booking foundation: 30 application tables and two listing views. Booking services/routes are not yet implemented. See the [booking contract](booking-api-contract.md), [reconciliation](dbms/schema-reconciliation.md) and [implementation plan](dbms/booking-implementation-plan.md).
 
 PostgreSQL 16. The source of truth is the Alembic migration in `database/migrations/versions/`. `database/schema.sql` is a `pg_dump` export of the same schema (regenerate it with `python -m backend.cli export-schema --docker seatfreak-db`).
 
@@ -99,6 +99,10 @@ erDiagram
         timestamptz available_until "generated: starts_at, or the next local midnight if time_tba"
         varchar status "scheduled | cancelled | postponed | rescheduled"
         text image_url
+        varchar event_type "nullable: movie | concert | sports"
+        int max_tickets_per_user "nullable until configured"
+        boolean resale_enabled "nullable until configured"
+        boolean booking_enabled "default false; not a stock guarantee"
         timestamptz updated_at
     }
     event_sources {
@@ -165,6 +169,7 @@ erDiagram
     }
     theaters {
         bigint id PK
+        bigint venue_id FK "nullable local layout link"
         varchar source_code FK "unique with external_id"
         varchar external_id
         varchar name
@@ -178,6 +183,7 @@ erDiagram
     }
     showtimes {
         bigint id PK
+        bigint event_id FK, UK "nullable local occurrence link"
         bigint theater_id FK "unique with movie_id, starts_at, format"
         bigint movie_id FK
         timestamptz starts_at
@@ -243,6 +249,48 @@ erDiagram
     }
 ```
 
+## Booking foundation (revision 0008)
+
+```mermaid
+erDiagram
+    venues ||--o{ sections : contains
+    sections ||--o{ seats : labels
+    events ||--o{ event_sections : allocates
+    sections ||--o{ event_sections : offered_at
+    event_sections ||--o{ tickets : stocks
+    seats |o--o{ tickets : assigned_to
+    users |o--o{ tickets : currently_owns
+    users ||--o{ booking_orders : places
+    events ||--o{ booking_orders : groups
+    booking_orders ||--o{ order_items : contains
+    tickets ||--o{ order_items : purchase_history
+    booking_orders ||--o| payments : records
+    users ||--o{ reserve_seat : holds
+    tickets ||--o{ reserve_seat : reservation_history
+    users ||--o{ resales : offers
+    tickets ||--o{ resales : transfer_history
+    resales |o--o{ reserve_seat : quotes
+    resales |o--o{ order_items : identifies_transfer
+    venues |o--o{ theaters : local_layout
+    events |o--o| showtimes : configured_screening
+```
+
+`sections`, `seats`, `event_sections`, `tickets`, `reserve_seat`,
+`booking_orders`, `order_items`, `payments` and `resales` implement the missing
+relations. The original User/Venue/Event reuse their existing tables.
+`booking_orders` deliberately does not reinterpret legacy `orders` as ownership.
+
+Composite FKs prove common venue, seat/section and single-order event membership.
+Locked triggers enforce layout/stock capacity, section modes, immutable ticket
+identity and initial publish readiness. Partial unique indexes protect one active
+hold/offer per ticket; ordinary uniqueness permits GA tickets with null seat IDs
+and successive historical orders for the same ticket. Financial fields reject NaN.
+
+See the [enforcement matrix](booking-api-contract.md#enforcement-and-remaining-service-work)
+for what the future transaction/admin services must still enforce: expiry,
+ownership/quota, locked confirmation/replay, totals/payment equality, safe edits
+and resale eligibility. A generated schema is not a working checkout service.
+
 ## Design decisions
 
 ### Canonical entities with per-source identity tables
@@ -302,7 +350,10 @@ This one view is the policy: search summaries, the price filter and price sort, 
 
 A listing prices either an event or a showtime. A saved item or price alert refers to either an event or a movie. Each of these tables uses two nullable FKs plus `CHECK (num_nonnulls(a, b) = 1)`. That keeps real foreign keys and cascades, avoids a polymorphic `(type, id)` pair the database can't enforce, and lets live and seeded movie prices share one schema.
 
-### Orders reference the price snapshot
+### Legacy orders reference the price snapshot
+
+This section describes the preserved `/api/orders` selection flow. It grants
+no local ticket ownership; future booking uses `booking_orders` and its lines.
 
 An order points at the exact `ticket_listings` row the user bought, and the FK is `ON DELETE RESTRICT`, so purchased snapshots cannot be deleted. The event or showtime is reached through the listing rather than being stored again. `unit_price` and `currency` are copied onto the order because they are facts of the transaction (the listing's price range is not the price paid). The total is `quantity * unit_price` and is computed, not stored. An optional client `idempotency_key` (unique per user) makes a retried checkout return the original order instead of creating a second one; it lives on the order row, so it is recorded atomically with the order and only for orders that were created. The API only accepts orders on listings that are currently in `current_listings`, and only while that listing's own seller is selling: if the matching `event_sources` row for the listing's source is `offsale`, `soldout` or `cancelled`, the order is refused with a 409, even though the old price snapshot stays in the history. Another seller of the same event can still be ordered. `onsale` and `unknown` are both orderable, because Ticketmaster reports postponed events as `unknown` and most sources never send an explicit on-sale flag. Listings with no `event_sources` row for their seller (such as seed prices on events another source created) and showtime listings have no sale status and are orderable.
 

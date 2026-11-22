@@ -232,6 +232,17 @@ class TestMovies:
         by_day = client.get(f"/api/movies/{movie_id}/showtimes", params={"day": day.isoformat()}).json()
         assert catalog["near_late"].id in [s["showtime_id"] for s in by_day]
 
+    def test_screening_exposes_optional_booking_event_without_claiming_inventory(self, client, catalog, db):
+        url = f"/api/movies/{catalog['movie'].id}/showtimes"
+        assert all(s["booking_event_id"] is None for s in client.get(url).json())
+        event, show = catalog["concert"], catalog["near_late"]
+        event.event_type, event.starts_at = "movie", show.starts_at
+        show.event_id, show.theater.venue_id = event.id, event.venue_id
+        db.flush()
+        result = next(s for s in client.get(url).json() if s["showtime_id"] == show.id)
+        assert result["booking_event_id"] == event.id
+        assert event.booking_enabled is False
+
     def test_showtime_listed_once_even_with_several_price_sources(self, client, catalog, db):
         factories.listing(db, catalog["near_late"], "movieglu", "8.25")
         shows = client.get(f"/api/movies/{catalog['movie'].id}/showtimes").json()
