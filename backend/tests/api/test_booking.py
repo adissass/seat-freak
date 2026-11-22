@@ -244,3 +244,29 @@ def test_ga_selection_skips_active_holds(client, headers, db, stock):
     second = client.post("/api/booking/holds", headers=other, json=body)
     assert first.status_code == second.status_code == 201
     assert first.json()["holds"][0]["ticket_id"] != second.json()["holds"][0]["ticket_id"]
+
+
+def test_ticket_history_survives_event_unconfiguration(client, headers, db, stock):
+    event, _, _, units = stock
+    ids = [h["id"] for h in acquire(client, headers, event, units[:1]).json()["holds"]]
+    assert client.post("/api/booking/orders", headers=headers | {"Idempotency-Key": "history"}, json={"hold_ids": ids}).status_code == 201
+    event.booking_enabled = False
+    event.timezone = None
+    event.resale_enabled = None
+    db.flush()
+    detail = client.get(f"/api/booking/tickets/{units[0].id}", headers=headers)
+    listing = client.get("/api/booking/tickets", headers=headers)
+    assert detail.status_code == listing.status_code == 200
+    assert detail.json()["timezone"] == "UTC" and detail.json()["resale_enabled"] is False
+    assert listing.json()["items"][0] == detail.json()
+    event.timezone = "not/a-zone"
+    db.flush()
+    assert client.get(f"/api/booking/tickets/{units[0].id}", headers=headers).json()["timezone"] == "UTC"
+
+
+def test_invalid_event_timezone_is_not_bookable(client, headers, db, stock):
+    event, _, _, units = stock
+    event.timezone = "not/a-zone"
+    db.flush()
+    assert client.get(f"/api/booking/events/{event.id}/inventory").json()["booking_state"] == "unconfigured"
+    assert acquire(client, headers, event, units[:1]).json()["detail"]["code"] == "not_configured"

@@ -23,6 +23,7 @@ from backend.models import (
     Ticket,
     User,
 )
+from backend.models.events import valid_timezone
 from backend.schemas import booking as b
 from backend.schemas.common import Page
 
@@ -47,7 +48,7 @@ def event_state(db: Session, event: Event, time: datetime):
     venue = event.venue
     show = db.scalar(select(Showtime).where(Showtime.event_id == event.id))
     configured = (event.booking_enabled and event.event_type and event.max_tickets_per_user and
-                  event.resale_enabled is not None and event.timezone and not event.time_tba and
+                  event.resale_enabled is not None and valid_timezone(event.timezone) and not event.time_tba and
                   venue.name.strip() and venue.address and venue.address.strip() and venue.city.strip() and venue.capacity and
                   db.scalar(select(func.count()).select_from(Ticket).where(Ticket.event_id == event.id)))
     if event.event_type == "movie":
@@ -252,9 +253,9 @@ def ticket_out(db, ticket):
     section = db.get(Section, ticket.section_id)
     seat = db.get(Seat, ticket.seat_id) if ticket.seat_id else None
     return b.OwnedTicketOut(id=ticket.id, event_id=event.id, event_name=event.name, starts_at=event.starts_at,
-        timezone=event.timezone, venue_name=event.venue.name, section_id=section.id, section_name=section.name,
+        timezone=valid_timezone(event.timezone) or "UTC", venue_name=event.venue.name, section_id=section.id, section_name=section.name,
         seat_id=ticket.seat_id, row_number=seat.row_number if seat else None, seat_number=seat.seat_number if seat else None,
-        status=ticket.status, resale_enabled=event.resale_enabled)
+        status=ticket.status, resale_enabled=event.resale_enabled is True)
 
 
 def get_ticket(db, user_id, ticket_id):

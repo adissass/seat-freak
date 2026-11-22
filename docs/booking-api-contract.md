@@ -154,3 +154,9 @@ Confirmation checks a user-scoped idempotency key before validating hold state a
 failed payments as failed orders. Totals exceeding NUMERIC(10,2) are rejected.
 Cancellation preserves historical payment and ownership rows and does not restock.
 Resale-kind hold requests are explicitly rejected until resale transfer is implemented.
+
+Owned ticket history remains readable after event unconfiguration. If its timezone is
+missing or invalid, responses use UTC for the existing aware start instant; absent resale
+permission is reported as false. Readiness checks use current parent metadata snapshots;
+Venue, Theater and Showtime rows are not locked by booking mutations. Safe concurrent
+editing of these settings belongs to the administration work in #49.
