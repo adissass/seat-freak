@@ -8,15 +8,15 @@ web
 
 ## Users
 
-People comparing ticket prices for live events and movies. The audience is not restricted to students or Blacksburg.
+People discovering and booking tickets for live events and movies. The audience is not restricted to students or Blacksburg.
 
 ## Product Purpose
 
-Find an event, compare ticket prices, and complete a simulated checkout.
+Find an event or movie screening, choose assigned seats or GA tickets, complete a simulated booking, and manage owned tickets/resale. See [PRD.md](PRD.md) and the [booking plan](docs/dbms/booking-implementation-plan.md) for scope and implementation stages.
 
 ## Capabilities and Constraints
 
-The backend supports event and movie discovery, listings from multiple sources, accounts, watchlists, price alerts, and simulated orders. Real purchases link to sellers; the app does not process real payments.
+The implemented backend supports event/movie discovery, source listings, accounts, watchlists, alerts and legacy selection orders. It does not yet allocate seats, hold inventory, persist payments or transfer owned tickets. The target uses generated local inventory and simulated payments; external seller links do not implement booking.
 
 The React frontend currently runs independently on fictional fixtures. It supports discovery, seller comparison, session-only saved events, and simulated checkout. It makes no backend requests. The HTML toolkit is retained as the original visual reference.
 
@@ -30,4 +30,4 @@ The repository contains API schemas, seed data, an HTML design reference, and a 
 
 ## Open Decisions
 
-The backend contract and integration, authentication, live availability, and final feature priorities remain open. Demo receipts and saved items reset on reload; no real payments or reservations occur.
+Booking lifecycle defaults and schema/API extensions await review of #2. Assigned/GA selection, holds, simulated payments, owned tickets, resale and admin flows are milestone scope. Demo receipts and saved items reset on reload; no real payments or reservations occur.

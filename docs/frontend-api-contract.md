@@ -1,6 +1,6 @@
 # Frontend integration contract — v1
 
-Status: proposed for issue #20. This records the existing API and explicitly identifies pending work; it does not imply that API-backed screens or retry-safe orders are already implemented.
+Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed React screens remain pending. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Its future booking endpoints are not part of this implemented v1 contract.
 
 ## Sources and ownership
 OpenAPI at /api/openapi.json and backend/schemas/ define the wire shapes. This contract adds UI interpretation and lifecycle decisions. #21 owns eligible-offer queries; #22 owns order idempotency; #27/#28/#29/#30–#34 own frontend integration. No DB schema change is required for #20.
@@ -128,4 +128,4 @@ Example: `POST /api/orders` with `Idempotency-Key: 550e8400-e29b-41d4-a716-44665
 ## Verification and handoff
 #20: validate additive fields through OpenAPI and actual API responses, including non-default timezone, missing source timezone, TBA event, ordinary event, showtime receipt and watchlist summary. Existing API tests and full backend coverage gate must pass after approval/implementation. Link this document from frontend/README.md and README.md.
 
-#27/#28 implement mode/networking and authentication; #22 implements replay/concurrency semantics; #21 implements eligibility consistency. Those implementations must match these decisions or update the contract explicitly in their PRs. #2 still governs course-scope reconciliation.
+#27/#28 implement mode/networking and authentication; merged #22 supplies legacy-order replay semantics and merged #21 supplies seller eligibility consistency. Those implementations must match these decisions or update the contract explicitly in their PRs. #2 still governs course-scope reconciliation.
