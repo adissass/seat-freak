@@ -189,7 +189,8 @@ def find_showtimes(
     rows = session.execute(query.order_by(*(k for k in keys if k is not None), Showtime.id).limit(limit)).all()
     return [
         ShowtimeOut(
-            showtime_id=r.Showtime.id, movie_id=r.Showtime.movie_id, movie_title=r.title,
+            showtime_id=r.Showtime.id, booking_event_id=r.Showtime.event_id,
+            movie_id=r.Showtime.movie_id, movie_title=r.title,
             starts_at=r.Showtime.starts_at, format=r.Showtime.format, timezone=get_settings().local_timezone,
             theater=TheaterOut.model_validate(r.Theater),
             distance_miles=round(r.distance, 2) if r.distance is not None else None,

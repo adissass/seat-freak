@@ -122,10 +122,21 @@ reproduce the behavior before applying a fix.
   in Todo, with native blockers and no dependency cycles. #44 tracks the existing
   main CI performance failure and is assigned to Awab.
 
+## November 21, 2026 — Booking foundation (#45)
+
+- PR #51 merged the #2 reconciliation and #2 closed. Started #45 on
+  `feat/45-booking-schema-contract`.
+- Added revision `0008` and ORM models for local layout/inventory, holds, booking
+  orders/items, payments and resale; catalog data and legacy orders are preserved.
+- Added a standalone typed booking OpenAPI handoff. It does not mount live
+  booking routes. Showtimes expose a nullable booking-event link for future UI work.
+- SQL constraints and locked triggers protect structural/layout invariants;
+  transaction lifecycle, safe admin edits and booking UI remain #47/#49/#32 work.
+
 ## Next handoff
 
-- Review/merge #2 documentation and confirm proposed lifecycle defaults. Start
-  #45's booking schema/contract, then #46 seed and #47 service in parallel, then
+- Review #45's booking schema/contract and confirm proposed lifecycle defaults
+  for #47. Once #45 merges, start #46 seed and #47 service in parallel, then
   #32's UI slice; finish #48 resale, #49 admin and #50 submission acceptance.
 - Coordinate #27/#28 and movie discovery; their catalog/auth work need not wait
   for the booking engine where the tickets define independent scope.

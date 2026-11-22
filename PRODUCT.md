@@ -18,6 +18,8 @@ Find an event or movie screening, choose assigned seats or GA tickets, complete 
 
 The implemented backend supports event/movie discovery, source listings, accounts, watchlists, alerts and legacy selection orders. It does not yet allocate seats, hold inventory, persist payments or transfer owned tickets. The target uses generated local inventory and simulated payments; external seller links do not implement booking.
 
+Revision `0008` adds the booking schema and [typed handoff](docs/booking-api-contract.md), including screening-to-event links. Booking routes/services and UI remain follow-up work.
+
 The React frontend currently runs independently on fictional fixtures. It supports discovery, seller comparison, session-only saved events, and simulated checkout. It makes no backend requests. The HTML toolkit is retained as the original visual reference.
 
 ## Brand Commitments
@@ -30,4 +32,4 @@ The repository contains API schemas, seed data, an HTML design reference, and a 
 
 ## Open Decisions
 
-Booking lifecycle defaults and schema/API extensions await review of #2. Assigned/GA selection, holds, simulated payments, owned tickets, resale and admin flows are milestone scope. Demo receipts and saved items reset on reload; no real payments or reservations occur.
+The lifecycle defaults from #2 need explicit review when implementing #47. Assigned/GA selection, holds, simulated payments, owned tickets, resale and admin flows are milestone scope. Demo receipts and saved items reset on reload; no real payments or reservations occur.

@@ -3,7 +3,6 @@
 --
 
 
-
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
@@ -14,6 +13,135 @@ SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
+
+--
+-- Name: booking_validate_publication(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.booking_validate_publication() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE configured_venue venues%ROWTYPE;
+BEGIN
+    IF NOT NEW.booking_enabled THEN RETURN NEW; END IF;
+    SELECT * INTO configured_venue FROM venues WHERE id = NEW.venue_id FOR UPDATE;
+    IF configured_venue.capacity IS NULL OR nullif(btrim(configured_venue.address), '') IS NULL
+        OR NEW.time_tba OR NEW.starts_at <= CURRENT_TIMESTAMP THEN
+        RAISE EXCEPTION 'Booking requires complete venue and known future start' USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM tickets WHERE event_id = NEW.id) THEN
+        RAISE EXCEPTION 'Booking requires configured local ticket inventory' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.event_type = 'movie' AND NOT EXISTS (
+        SELECT 1 FROM showtimes s JOIN theaters t ON t.id = s.theater_id
+        WHERE s.event_id = NEW.id AND s.starts_at = NEW.starts_at AND t.venue_id = NEW.venue_id
+    ) OR EXISTS (
+        SELECT 1 FROM showtimes s JOIN theaters t ON t.id = s.theater_id WHERE s.event_id = NEW.id
+        AND (NEW.event_type IS DISTINCT FROM 'movie' OR s.starts_at <> NEW.starts_at
+            OR t.venue_id IS DISTINCT FROM NEW.venue_id)
+    ) THEN
+        RAISE EXCEPTION 'Configured screening must match movie event venue and time' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: booking_validate_seat(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.booking_validate_seat() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE section_mode text; section_capacity integer;
+BEGIN
+    SELECT section_type, capacity INTO section_mode, section_capacity
+        FROM sections WHERE id = NEW.section_id FOR UPDATE;
+    IF section_mode IS DISTINCT FROM 'assigned' OR (
+        SELECT count(*) FROM seats WHERE section_id = NEW.section_id AND id <> NEW.id
+    ) >= section_capacity THEN
+        RAISE EXCEPTION 'Seat requires assigned section with remaining layout capacity' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: booking_validate_section(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.booking_validate_section() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE venue_capacity integer;
+BEGIN
+    SELECT capacity INTO venue_capacity FROM venues WHERE id = NEW.venue_id FOR UPDATE;
+    IF venue_capacity IS NULL OR NEW.capacity + coalesce((
+        SELECT sum(capacity) FROM sections WHERE venue_id = NEW.venue_id AND id <> NEW.id
+    ), 0) > venue_capacity THEN
+        RAISE EXCEPTION 'Section capacities exceed configured venue capacity' USING ERRCODE = '23514';
+    END IF;
+    IF TG_OP = 'UPDATE' AND NEW.section_type <> OLD.section_type AND (
+        EXISTS (SELECT 1 FROM seats WHERE section_id = OLD.id) OR
+        EXISTS (SELECT 1 FROM tickets WHERE section_id = OLD.id)
+    ) THEN
+        RAISE EXCEPTION 'Cannot change a populated section mode' USING ERRCODE = '23514';
+    END IF;
+    IF (SELECT count(*) FROM seats WHERE section_id = NEW.id) > NEW.capacity OR EXISTS (
+        SELECT 1 FROM tickets WHERE section_id = NEW.id GROUP BY event_id HAVING count(*) > NEW.capacity
+    ) THEN
+        RAISE EXCEPTION 'Section capacity cannot be smaller than its seats or issued ticket units' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: booking_validate_ticket(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.booking_validate_ticket() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE section_mode text; section_capacity integer;
+BEGIN
+    IF TG_OP = 'UPDATE' AND ROW(NEW.event_id, NEW.section_id, NEW.seat_id)
+        IS DISTINCT FROM ROW(OLD.event_id, OLD.section_id, OLD.seat_id) THEN
+        RAISE EXCEPTION 'Ticket occurrence and seat identity are immutable' USING ERRCODE = '23514';
+    END IF;
+    SELECT section_type, capacity INTO section_mode, section_capacity
+        FROM sections WHERE id = NEW.section_id FOR UPDATE;
+    PERFORM 1 FROM event_sections WHERE event_id = NEW.event_id AND section_id = NEW.section_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Ticket requires an event section' USING ERRCODE = '23503';
+    END IF;
+    IF (section_mode = 'assigned') <> (NEW.seat_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'Assigned ticket requires a seat; GA ticket must not have one' USING ERRCODE = '23514';
+    END IF;
+    IF (SELECT count(*) FROM tickets WHERE event_id = NEW.event_id AND section_id = NEW.section_id AND id <> NEW.id)
+        >= section_capacity THEN
+        RAISE EXCEPTION 'Issued ticket units exceed section capacity' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: booking_validate_venue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.booking_validate_venue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM sections WHERE venue_id = NEW.id) AND (
+        NEW.capacity IS NULL OR NEW.capacity < (SELECT sum(capacity) FROM sections WHERE venue_id = NEW.id)
+    ) THEN
+        RAISE EXCEPTION 'Venue capacity cannot be smaller than configured sections' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
 
 SET default_tablespace = '';
 
@@ -99,6 +227,42 @@ CREATE VIEW public.available_listings AS
 
 
 --
+-- Name: booking_orders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.booking_orders (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    event_id bigint NOT NULL,
+    total_amount numeric(10,2) NOT NULL,
+    currency character varying(3) DEFAULT 'USD'::character varying NOT NULL,
+    status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
+    idempotency_key character varying(128) NOT NULL,
+    request_fingerprint character varying(64) NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_booking_orders_currency_usd CHECK (((currency)::text = 'USD'::text)),
+    CONSTRAINT ck_booking_orders_idempotency_key_valid CHECK (((idempotency_key)::text ~ '^[!-~]{1,128}$'::text)),
+    CONSTRAINT ck_booking_orders_request_fingerprint_valid CHECK (((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT ck_booking_orders_status_valid CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'completed'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))),
+    CONSTRAINT ck_booking_orders_total_nonneg CHECK (((total_amount >= (0)::numeric) AND (total_amount <> 'NaN'::numeric)))
+);
+
+
+--
+-- Name: booking_orders_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.booking_orders ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.booking_orders_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: categories; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -133,6 +297,19 @@ CREATE TABLE public.event_performers (
     billing_order smallint DEFAULT '1'::smallint NOT NULL,
     is_headliner boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_event_performers_billing_order_positive CHECK ((billing_order >= 1))
+);
+
+
+--
+-- Name: event_sections; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.event_sections (
+    event_id bigint NOT NULL,
+    section_id bigint NOT NULL,
+    venue_id bigint NOT NULL,
+    price numeric(10,2) NOT NULL,
+    CONSTRAINT ck_event_sections_price_nonneg CHECK (((price >= (0)::numeric) AND (price <> 'NaN'::numeric)))
 );
 
 
@@ -173,6 +350,13 @@ CASE
     WHEN time_tba THEN timezone((COALESCE(timezone, 'America/New_York'::character varying))::text, (date_trunc('day'::text, timezone((COALESCE(timezone, 'America/New_York'::character varying))::text, starts_at)) + '1 day'::interval))
     ELSE starts_at
 END) STORED,
+    event_type character varying(20),
+    max_tickets_per_user integer,
+    resale_enabled boolean,
+    booking_enabled boolean DEFAULT false NOT NULL,
+    CONSTRAINT ck_events_booking_configured CHECK (((NOT booking_enabled) OR ((event_type IS NOT NULL) AND (max_tickets_per_user IS NOT NULL) AND (resale_enabled IS NOT NULL) AND (NOT time_tba)))),
+    CONSTRAINT ck_events_booking_limit_positive CHECK ((max_tickets_per_user > 0)),
+    CONSTRAINT ck_events_booking_type_valid CHECK (((event_type)::text = ANY ((ARRAY['movie'::character varying, 'concert'::character varying, 'sports'::character varying])::text[]))),
     CONSTRAINT ck_events_ends_after_start CHECK (((ends_at IS NULL) OR (ends_at >= starts_at))),
     CONSTRAINT ck_events_status_valid CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'postponed'::character varying, 'rescheduled'::character varying])::text[])))
 );
@@ -295,6 +479,35 @@ ALTER TABLE public.movies ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: order_items; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_items (
+    id bigint NOT NULL,
+    order_id bigint NOT NULL,
+    ticket_id bigint NOT NULL,
+    event_id bigint NOT NULL,
+    resale_id bigint,
+    price numeric(10,2) NOT NULL,
+    CONSTRAINT ck_order_items_price_nonneg CHECK (((price >= (0)::numeric) AND (price <> 'NaN'::numeric)))
+);
+
+
+--
+-- Name: order_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.order_items ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.order_items_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: orders; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -321,6 +534,36 @@ CREATE TABLE public.orders (
 
 ALTER TABLE public.orders ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.orders_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: payments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payments (
+    id bigint NOT NULL,
+    order_id bigint NOT NULL,
+    amount numeric(10,2) NOT NULL,
+    status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
+    payment_method character varying(30) DEFAULT 'simulated'::character varying NOT NULL,
+    CONSTRAINT ck_payments_amount_nonneg CHECK (((amount >= (0)::numeric) AND (amount <> 'NaN'::numeric))),
+    CONSTRAINT ck_payments_method_valid CHECK (((payment_method)::text = ANY ((ARRAY['simulated'::character varying, 'stripe_test'::character varying])::text[]))),
+    CONSTRAINT ck_payments_status_valid CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'succeeded'::character varying, 'failed'::character varying])::text[])))
+);
+
+
+--
+-- Name: payments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.payments ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.payments_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -421,6 +664,69 @@ ALTER TABLE public.price_alerts ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
 
 
 --
+-- Name: resales; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resales (
+    id bigint NOT NULL,
+    seller_id bigint NOT NULL,
+    ticket_id bigint NOT NULL,
+    price numeric(10,2) NOT NULL,
+    status character varying(20) DEFAULT 'active'::character varying NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_resales_price_positive CHECK (((price > (0)::numeric) AND (price <> 'NaN'::numeric))),
+    CONSTRAINT ck_resales_status_valid CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'sold'::character varying, 'cancelled'::character varying])::text[])))
+);
+
+
+--
+-- Name: resales_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.resales ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.resales_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: reserve_seat; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reserve_seat (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    ticket_id bigint NOT NULL,
+    resale_id bigint,
+    quoted_price numeric(10,2) NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    status character varying(20) DEFAULT 'active'::character varying NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_reserve_seat_expiry_after_creation CHECK ((expires_at > created_at)),
+    CONSTRAINT ck_reserve_seat_quote_nonneg CHECK (((quoted_price >= (0)::numeric) AND (quoted_price <> 'NaN'::numeric))),
+    CONSTRAINT ck_reserve_seat_status_valid CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'completed'::character varying, 'expired'::character varying, 'cancelled'::character varying])::text[])))
+);
+
+
+--
+-- Name: reserve_seat_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reserve_seat ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.reserve_seat_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: saved_items; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -449,6 +755,61 @@ ALTER TABLE public.saved_items ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY 
 
 
 --
+-- Name: seats; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.seats (
+    id bigint NOT NULL,
+    section_id bigint NOT NULL,
+    row_number character varying(10) NOT NULL,
+    seat_number character varying(10) NOT NULL
+);
+
+
+--
+-- Name: seats_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.seats ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.seats_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: sections; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.sections (
+    id bigint NOT NULL,
+    venue_id bigint NOT NULL,
+    name character varying(100) NOT NULL,
+    section_type character varying(20) NOT NULL,
+    capacity integer NOT NULL,
+    CONSTRAINT ck_sections_capacity_positive CHECK ((capacity > 0)),
+    CONSTRAINT ck_sections_type_valid CHECK (((section_type)::text = ANY ((ARRAY['assigned'::character varying, 'ga'::character varying])::text[])))
+);
+
+
+--
+-- Name: sections_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.sections ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.sections_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: showtimes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -463,6 +824,7 @@ CREATE TABLE public.showtimes (
     booking_url text,
     fetched_at timestamp with time zone DEFAULT now() NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    event_id bigint,
     CONSTRAINT ck_showtimes_format_valid CHECK (((format)::text = ANY ((ARRAY['standard'::character varying, '3d'::character varying, 'imax'::character varying, 'dolby'::character varying])::text[])))
 );
 
@@ -546,6 +908,7 @@ CREATE TABLE public.theaters (
     longitude numeric(9,6),
     fetched_at timestamp with time zone DEFAULT now() NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    venue_id bigint,
     CONSTRAINT ck_theaters_latitude_range CHECK (((latitude IS NULL) OR ((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric)))),
     CONSTRAINT ck_theaters_longitude_range CHECK (((longitude IS NULL) OR ((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric))))
 );
@@ -571,6 +934,38 @@ ALTER TABLE public.theaters ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 ALTER TABLE public.ticket_listings ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.ticket_listings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: tickets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tickets (
+    id bigint NOT NULL,
+    event_id bigint NOT NULL,
+    section_id bigint NOT NULL,
+    seat_id bigint,
+    owner_id bigint,
+    price numeric(10,2) NOT NULL,
+    status character varying(20) DEFAULT 'available'::character varying NOT NULL,
+    CONSTRAINT ck_tickets_ownership_state CHECK (((((status)::text <> 'sold'::text) OR (owner_id IS NOT NULL)) AND (((status)::text <> 'available'::text) OR (owner_id IS NULL)))),
+    CONSTRAINT ck_tickets_price_nonneg CHECK (((price >= (0)::numeric) AND (price <> 'NaN'::numeric))),
+    CONSTRAINT ck_tickets_status_valid CHECK (((status)::text = ANY ((ARRAY['available'::character varying, 'sold'::character varying, 'cancelled'::character varying])::text[])))
+);
+
+
+--
+-- Name: tickets_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.tickets ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.tickets_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -673,6 +1068,14 @@ ALTER TABLE public.venues ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: booking_orders pk_booking_orders; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_orders
+    ADD CONSTRAINT pk_booking_orders PRIMARY KEY (id);
+
+
+--
 -- Name: categories pk_categories; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -686,6 +1089,14 @@ ALTER TABLE ONLY public.categories
 
 ALTER TABLE ONLY public.event_performers
     ADD CONSTRAINT pk_event_performers PRIMARY KEY (event_id, performer_id);
+
+
+--
+-- Name: event_sections pk_event_sections; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_sections
+    ADD CONSTRAINT pk_event_sections PRIMARY KEY (event_id, section_id);
 
 
 --
@@ -737,11 +1148,27 @@ ALTER TABLE ONLY public.movies
 
 
 --
+-- Name: order_items pk_order_items; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_items
+    ADD CONSTRAINT pk_order_items PRIMARY KEY (id);
+
+
+--
 -- Name: orders pk_orders; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.orders
     ADD CONSTRAINT pk_orders PRIMARY KEY (id);
+
+
+--
+-- Name: payments pk_payments; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT pk_payments PRIMARY KEY (id);
 
 
 --
@@ -769,11 +1196,43 @@ ALTER TABLE ONLY public.price_alerts
 
 
 --
+-- Name: resales pk_resales; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resales
+    ADD CONSTRAINT pk_resales PRIMARY KEY (id);
+
+
+--
+-- Name: reserve_seat pk_reserve_seat; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reserve_seat
+    ADD CONSTRAINT pk_reserve_seat PRIMARY KEY (id);
+
+
+--
 -- Name: saved_items pk_saved_items; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.saved_items
     ADD CONSTRAINT pk_saved_items PRIMARY KEY (id);
+
+
+--
+-- Name: seats pk_seats; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.seats
+    ADD CONSTRAINT pk_seats PRIMARY KEY (id);
+
+
+--
+-- Name: sections pk_sections; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sections
+    ADD CONSTRAINT pk_sections PRIMARY KEY (id);
 
 
 --
@@ -817,6 +1276,14 @@ ALTER TABLE ONLY public.ticket_listings
 
 
 --
+-- Name: tickets pk_tickets; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tickets
+    ADD CONSTRAINT pk_tickets PRIMARY KEY (id);
+
+
+--
 -- Name: users pk_users; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -841,6 +1308,22 @@ ALTER TABLE ONLY public.venues
 
 
 --
+-- Name: booking_orders uq_booking_orders_id_event_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_orders
+    ADD CONSTRAINT uq_booking_orders_id_event_id UNIQUE (id, event_id);
+
+
+--
+-- Name: booking_orders uq_booking_orders_user_id_idempotency_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_orders
+    ADD CONSTRAINT uq_booking_orders_user_id_idempotency_key UNIQUE (user_id, idempotency_key);
+
+
+--
 -- Name: categories uq_categories_parent_id_name; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -854,6 +1337,14 @@ ALTER TABLE ONLY public.categories
 
 ALTER TABLE ONLY public.event_sources
     ADD CONSTRAINT uq_event_sources_source_code_external_id UNIQUE (source_code, external_id);
+
+
+--
+-- Name: events uq_events_id_venue_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.events
+    ADD CONSTRAINT uq_events_id_venue_id UNIQUE (id, venue_id);
 
 
 --
@@ -897,11 +1388,27 @@ ALTER TABLE ONLY public.movies
 
 
 --
+-- Name: order_items uq_order_items_order_id_ticket_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_items
+    ADD CONSTRAINT uq_order_items_order_id_ticket_id UNIQUE (order_id, ticket_id);
+
+
+--
 -- Name: orders uq_orders_user_id_idempotency_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.orders
     ADD CONSTRAINT uq_orders_user_id_idempotency_key UNIQUE (user_id, idempotency_key);
+
+
+--
+-- Name: payments uq_payments_order_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT uq_payments_order_id UNIQUE (order_id);
 
 
 --
@@ -929,6 +1436,14 @@ ALTER TABLE ONLY public.price_alerts
 
 
 --
+-- Name: resales uq_resales_id_ticket_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resales
+    ADD CONSTRAINT uq_resales_id_ticket_id UNIQUE (id, ticket_id);
+
+
+--
 -- Name: saved_items uq_saved_items_user_id_event_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -942,6 +1457,46 @@ ALTER TABLE ONLY public.saved_items
 
 ALTER TABLE ONLY public.saved_items
     ADD CONSTRAINT uq_saved_items_user_id_movie_id UNIQUE (user_id, movie_id);
+
+
+--
+-- Name: seats uq_seats_id_section_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.seats
+    ADD CONSTRAINT uq_seats_id_section_id UNIQUE (id, section_id);
+
+
+--
+-- Name: seats uq_seats_section_id_row_number_seat_number; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.seats
+    ADD CONSTRAINT uq_seats_section_id_row_number_seat_number UNIQUE (section_id, row_number, seat_number);
+
+
+--
+-- Name: sections uq_sections_id_venue_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sections
+    ADD CONSTRAINT uq_sections_id_venue_id UNIQUE (id, venue_id);
+
+
+--
+-- Name: sections uq_sections_venue_id_name; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sections
+    ADD CONSTRAINT uq_sections_venue_id_name UNIQUE (venue_id, name);
+
+
+--
+-- Name: showtimes uq_showtimes_event_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.showtimes
+    ADD CONSTRAINT uq_showtimes_event_id UNIQUE (event_id);
 
 
 --
@@ -961,6 +1516,22 @@ ALTER TABLE ONLY public.theaters
 
 
 --
+-- Name: tickets uq_tickets_event_id_seat_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tickets
+    ADD CONSTRAINT uq_tickets_event_id_seat_id UNIQUE (event_id, seat_id);
+
+
+--
+-- Name: tickets uq_tickets_id_event_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tickets
+    ADD CONSTRAINT uq_tickets_id_event_id UNIQUE (id, event_id);
+
+
+--
 -- Name: venue_sources uq_venue_sources_source_code_external_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -969,10 +1540,31 @@ ALTER TABLE ONLY public.venue_sources
 
 
 --
+-- Name: ix_booking_orders_event_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_booking_orders_event_id ON public.booking_orders USING btree (event_id);
+
+
+--
+-- Name: ix_booking_orders_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_booking_orders_user_id ON public.booking_orders USING btree (user_id);
+
+
+--
 -- Name: ix_event_performers_performer_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_event_performers_performer_id ON public.event_performers USING btree (performer_id);
+
+
+--
+-- Name: ix_event_sections_section_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_event_sections_section_id ON public.event_sections USING btree (section_id);
 
 
 --
@@ -1039,6 +1631,13 @@ CREATE INDEX ix_movies_title_lower ON public.movies USING btree (lower((title)::
 
 
 --
+-- Name: ix_order_items_ticket_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_order_items_ticket_id ON public.order_items USING btree (ticket_id);
+
+
+--
 -- Name: ix_orders_listing_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1078,6 +1677,20 @@ CREATE INDEX ix_price_alerts_pending ON public.price_alerts USING btree (event_i
 --
 
 CREATE INDEX ix_price_alerts_user_id ON public.price_alerts USING btree (user_id);
+
+
+--
+-- Name: ix_resales_seller_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_resales_seller_id ON public.resales USING btree (seller_id);
+
+
+--
+-- Name: ix_reserve_seat_user_status_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reserve_seat_user_status_expiry ON public.reserve_seat USING btree (user_id, status, expires_at);
 
 
 --
@@ -1130,6 +1743,13 @@ CREATE INDEX ix_theaters_postal_code ON public.theaters USING btree (postal_code
 
 
 --
+-- Name: ix_theaters_venue_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_theaters_venue_id ON public.theaters USING btree (venue_id);
+
+
+--
 -- Name: ix_ticket_listings_event_history; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1148,6 +1768,20 @@ CREATE INDEX ix_ticket_listings_min_price ON public.ticket_listings USING btree 
 --
 
 CREATE INDEX ix_ticket_listings_showtime_history ON public.ticket_listings USING btree (showtime_id, event_id, source_code, fetched_at DESC, id DESC) INCLUDE (min_price, currency);
+
+
+--
+-- Name: ix_tickets_event_section_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_tickets_event_section_status ON public.tickets USING btree (event_id, section_id, status);
+
+
+--
+-- Name: ix_tickets_owner_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_tickets_owner_id ON public.tickets USING btree (owner_id);
 
 
 --
@@ -1172,10 +1806,75 @@ CREATE INDEX ix_venues_postal_code ON public.venues USING btree (postal_code);
 
 
 --
+-- Name: uq_resales_active_ticket; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_resales_active_ticket ON public.resales USING btree (ticket_id) WHERE ((status)::text = 'active'::text);
+
+
+--
+-- Name: uq_reserve_seat_active_ticket; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_reserve_seat_active_ticket ON public.reserve_seat USING btree (ticket_id) WHERE ((status)::text = 'active'::text);
+
+
+--
 -- Name: uq_users_email_lower; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_users_email_lower ON public.users USING btree (lower((email)::text));
+
+
+--
+-- Name: events booking_publication_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER booking_publication_guard BEFORE INSERT OR UPDATE OF booking_enabled, event_type, max_tickets_per_user, resale_enabled, time_tba, starts_at, venue_id ON public.events FOR EACH ROW EXECUTE FUNCTION public.booking_validate_publication();
+
+
+--
+-- Name: seats booking_seat_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER booking_seat_guard BEFORE INSERT OR UPDATE ON public.seats FOR EACH ROW EXECUTE FUNCTION public.booking_validate_seat();
+
+
+--
+-- Name: sections booking_section_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER booking_section_guard BEFORE INSERT OR UPDATE ON public.sections FOR EACH ROW EXECUTE FUNCTION public.booking_validate_section();
+
+
+--
+-- Name: tickets booking_ticket_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER booking_ticket_guard BEFORE INSERT OR UPDATE OF event_id, section_id, seat_id ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.booking_validate_ticket();
+
+
+--
+-- Name: venues booking_venue_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER booking_venue_guard BEFORE UPDATE OF capacity ON public.venues FOR EACH ROW EXECUTE FUNCTION public.booking_validate_venue();
+
+
+--
+-- Name: booking_orders fk_booking_orders_event_id_events; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_orders
+    ADD CONSTRAINT fk_booking_orders_event_id_events FOREIGN KEY (event_id) REFERENCES public.events(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: booking_orders fk_booking_orders_user_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_orders
+    ADD CONSTRAINT fk_booking_orders_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -1200,6 +1899,22 @@ ALTER TABLE ONLY public.event_performers
 
 ALTER TABLE ONLY public.event_performers
     ADD CONSTRAINT fk_event_performers_performer_id_performers FOREIGN KEY (performer_id) REFERENCES public.performers(id) ON DELETE CASCADE;
+
+
+--
+-- Name: event_sections fk_event_sections_event_id_events; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_sections
+    ADD CONSTRAINT fk_event_sections_event_id_events FOREIGN KEY (event_id, venue_id) REFERENCES public.events(id, venue_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: event_sections fk_event_sections_section_id_sections; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_sections
+    ADD CONSTRAINT fk_event_sections_section_id_sections FOREIGN KEY (section_id, venue_id) REFERENCES public.sections(id, venue_id) ON DELETE RESTRICT;
 
 
 --
@@ -1267,6 +1982,30 @@ ALTER TABLE ONLY public.movie_sources
 
 
 --
+-- Name: order_items fk_order_items_order_id_booking_orders; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_items
+    ADD CONSTRAINT fk_order_items_order_id_booking_orders FOREIGN KEY (order_id, event_id) REFERENCES public.booking_orders(id, event_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_items fk_order_items_resale_id_resales; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_items
+    ADD CONSTRAINT fk_order_items_resale_id_resales FOREIGN KEY (resale_id, ticket_id) REFERENCES public.resales(id, ticket_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_items fk_order_items_ticket_id_tickets; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_items
+    ADD CONSTRAINT fk_order_items_ticket_id_tickets FOREIGN KEY (ticket_id, event_id) REFERENCES public.tickets(id, event_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: orders fk_orders_listing_id_ticket_listings; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1280,6 +2019,14 @@ ALTER TABLE ONLY public.orders
 
 ALTER TABLE ONLY public.orders
     ADD CONSTRAINT fk_orders_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: payments fk_payments_order_id_booking_orders; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT fk_payments_order_id_booking_orders FOREIGN KEY (order_id) REFERENCES public.booking_orders(id) ON DELETE RESTRICT;
 
 
 --
@@ -1331,6 +2078,46 @@ ALTER TABLE ONLY public.price_alerts
 
 
 --
+-- Name: resales fk_resales_seller_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resales
+    ADD CONSTRAINT fk_resales_seller_id_users FOREIGN KEY (seller_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: resales fk_resales_ticket_id_tickets; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resales
+    ADD CONSTRAINT fk_resales_ticket_id_tickets FOREIGN KEY (ticket_id) REFERENCES public.tickets(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: reserve_seat fk_reserve_seat_resale_id_resales; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reserve_seat
+    ADD CONSTRAINT fk_reserve_seat_resale_id_resales FOREIGN KEY (resale_id, ticket_id) REFERENCES public.resales(id, ticket_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: reserve_seat fk_reserve_seat_ticket_id_tickets; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reserve_seat
+    ADD CONSTRAINT fk_reserve_seat_ticket_id_tickets FOREIGN KEY (ticket_id) REFERENCES public.tickets(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: reserve_seat fk_reserve_seat_user_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reserve_seat
+    ADD CONSTRAINT fk_reserve_seat_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: saved_items fk_saved_items_event_id_events; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1352,6 +2139,30 @@ ALTER TABLE ONLY public.saved_items
 
 ALTER TABLE ONLY public.saved_items
     ADD CONSTRAINT fk_saved_items_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: seats fk_seats_section_id_sections; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.seats
+    ADD CONSTRAINT fk_seats_section_id_sections FOREIGN KEY (section_id) REFERENCES public.sections(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: sections fk_sections_venue_id_venues; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sections
+    ADD CONSTRAINT fk_sections_venue_id_venues FOREIGN KEY (venue_id) REFERENCES public.venues(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: showtimes fk_showtimes_event_id_events; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.showtimes
+    ADD CONSTRAINT fk_showtimes_event_id_events FOREIGN KEY (event_id) REFERENCES public.events(id) ON DELETE RESTRICT;
 
 
 --
@@ -1395,6 +2206,14 @@ ALTER TABLE ONLY public.theaters
 
 
 --
+-- Name: theaters fk_theaters_venue_id_venues; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.theaters
+    ADD CONSTRAINT fk_theaters_venue_id_venues FOREIGN KEY (venue_id) REFERENCES public.venues(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: ticket_listings fk_ticket_listings_event_id_events; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1419,6 +2238,30 @@ ALTER TABLE ONLY public.ticket_listings
 
 
 --
+-- Name: tickets fk_tickets_event_id_event_sections; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tickets
+    ADD CONSTRAINT fk_tickets_event_id_event_sections FOREIGN KEY (event_id, section_id) REFERENCES public.event_sections(event_id, section_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: tickets fk_tickets_owner_id_users; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tickets
+    ADD CONSTRAINT fk_tickets_owner_id_users FOREIGN KEY (owner_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: tickets fk_tickets_seat_id_seats; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tickets
+    ADD CONSTRAINT fk_tickets_seat_id_seats FOREIGN KEY (seat_id, section_id) REFERENCES public.seats(id, section_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: venue_sources fk_venue_sources_source_code_sources; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1437,7 +2280,6 @@ ALTER TABLE ONLY public.venue_sources
 --
 -- PostgreSQL database dump complete
 --
-
 
 
 --

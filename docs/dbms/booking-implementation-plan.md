@@ -2,6 +2,11 @@
 
 **Date:** November 21, 2026. **Status:** proposed implementation handoff; no booking code or migrations are included in #2.
 
+**Foundation update (#45):** revision `0008` now adds the schema and
+[typed API handoff](../booking-api-contract.md). Booking endpoints/services
+remain unimplemented; the lifecycle defaults below are still review items for
+#47. The original #2 audit remains a dated assessment of its inspected baseline.
+
 ## Direction and authority
 
 Seat Freak is a local, simulated ticket-booking application for movies, concerts

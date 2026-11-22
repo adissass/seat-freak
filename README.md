@@ -2,7 +2,9 @@
 
 Discover movies, concerts and sports, select seats or GA tickets, and complete a simulated booking. Developed for **CS4604: Database Management Systems** at Virginia Tech.
 
-**Current implementation:** catalog aggregation, source-price comparison, accounts, saves, alerts and legacy selection orders; the React frontend is a fixture-based demo. Seat inventory, holds, payment records, owned-ticket resale and booking administration are planned, not implemented. External catalog data is cached in PostgreSQL; booking will use generated local inventory, with no real charge or admission tickets.
+**Current implementation:** catalog aggregation, source-price comparison, accounts, saves, alerts and legacy selection orders; the React frontend is a fixture-based demo. Seat allocation, holds, payments, resale and booking administration have no live flow yet. External catalog data is cached in PostgreSQL; booking will use generated local inventory, with no real charge or admission tickets.
+
+Revision `0008` adds the booking database foundation and a [typed API handoff](docs/booking-api-contract.md). Booking services and screens still need implementation; the planned OpenAPI artifact is separate from the live API.
 
 See [product scope](PRD.md), the [schema reconciliation](docs/dbms/schema-reconciliation.md), the [booking implementation plan](docs/dbms/booking-implementation-plan.md), and the [project timeline](docs/project-timeline.md).
 

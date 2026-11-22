@@ -5,6 +5,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.exc import DBAPIError
 
 from backend.config import ROOT, get_settings
 
@@ -56,3 +57,30 @@ def test_every_migration_downgrades_and_upgrades_again(scratch_database):
     command.upgrade(config, "head")
     command.downgrade(config, "base")
     command.upgrade(config, "head")
+
+
+def test_booking_upgrade_preserves_legacy_data_and_refuses_destructive_downgrade(scratch_database):
+    config, engine = scratch_database
+    command.upgrade(config, "0007")
+    with engine.begin() as conn:
+        conn.execute(text(LEGACY_ROWS))
+    command.upgrade(config, "0008")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT event_type, max_tickets_per_user, resale_enabled, booking_enabled FROM events")).one() == (
+            None, None, None, False,
+        )
+        assert conn.scalar(text("SELECT count(*) FROM booking_orders")) == 0
+        assert conn.execute(text("SELECT status, unit_price FROM orders ORDER BY id")).all() == [("pending", 10), ("confirmed", 10)]
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE venues SET capacity = 2"))
+        conn.execute(text("INSERT INTO sections (venue_id, name, section_type, capacity) SELECT id, 'GA', 'ga', 2 FROM venues"))
+    with pytest.raises(DBAPIError, match="Refusing to discard local booking data"):
+        command.downgrade(config, "0007")
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert conn.scalar(text("SELECT count(*) FROM sections")) == 1
+        conn.execute(text("DELETE FROM sections"))
+    command.downgrade(config, "0007")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM orders")) == 2
+    command.upgrade(config, "0008")

@@ -138,6 +138,7 @@ class TheaterOut(ORM):
 class ShowtimeOut(BaseModel):
     timezone: str
     showtime_id: int
+    booking_event_id: int | None = None
     movie_id: int
     movie_title: str
     starts_at: datetime
