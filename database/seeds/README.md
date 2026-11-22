@@ -61,3 +61,18 @@ psql "postgresql://seatfreak:seatfreak@localhost:5433/postgres" -c "DROP DATABAS
 ```
 
 `backend/tests/test_seed.py` covers fresh seeding, refusing to reseed, and identical reset counts. `backend/tests/api/test_demo_scenarios.py` checks every outcome in the tables above through the API.
+
+## Local booking scenarios
+
+These are fictional local inventory and simulated payments, not provider reservations, real charges, or admission. Prices are local estimates; no provider supplies them. Find each event with `scenario_event_id`:
+
+| Key | Local inventory | Example state |
+|---|---|---|
+| `booking-assigned` | Eight assigned seats at Moss Arts Center, $40 | Available seats, an active hold for Alex, an active resale by Demo, and a sold resale from Alex to Jordan. |
+| `booking-ga` | Six GA units at Berglund Center, $25 | Available units, Demo's completed purchase, an expired hold, a stale active hold, and Alex's failed simulated payment. |
+| `booking-movie` | Eight assigned seats at a local Lyric venue, $9 | Linked future screening and Jordan's completed simulated purchase. The local price is not a provider price. |
+| `booking-unconfigured` | No local inventory | Discovery only; booking is disabled. |
+
+All three configured events have a four-ticket per-user limit and allow resale. The movie's local venue has a fictional eight-seat capacity; it does not assert the real theater's layout. The existing unpriced Grandin showtime remains unlinked and discovery-only. Holds expire relative to seed time; a stale active record is deliberately included to exercise expiry handling. Sample resale records illustrate history and do not implement a resale service. Existing `demo@example.com`, `alex@example.com`, and `jordan@example.com` accounts use `password123`.
+
+Normal seeding refuses to run when any user exists, preserving booking changes. `--reset` explicitly truncates the selected database (other than sources), including user bookings; use it only on a disposable demo database. Repeated resets produce identical counts, with dates relative to each seed day.
