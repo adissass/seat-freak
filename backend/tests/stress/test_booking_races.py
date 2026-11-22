@@ -94,12 +94,19 @@ def test_confirmation_checks_expiry_after_event_lock_wait(live, inventory, monke
     hold = response.json()["holds"][0]
     clock = [datetime.now(UTC)]
     monkeypatch.setattr(booking, "now", lambda: clock[0])
-    with live.factory() as blocker, live.factory() as observer, ThreadPoolExecutor(1) as pool:
+    waiting = text("select exists(select 1 from pg_stat_activity where wait_event_type = 'Lock' "
+                   "and backend_type = 'client backend' and datname = current_database())")
+    # Close blocking sessions before joining the worker, including on assertion failure.
+    with ThreadPoolExecutor(1) as pool, live.factory() as blocker, live.factory() as observer:
         blocker.execute(update(Event).where(Event.id == event).values(status="scheduled"))
+        assert not observer.scalar(waiting)
         future = pool.submit(live.http.post, "/api/booking/orders", headers=headers | {"Idempotency-Key": "expiry-wait"},
                              json={"hold_ids": [hold["id"]]})
         deadline = time.monotonic() + 10
-        while not observer.scalar(text("select exists(select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database())")):
+        while True:
+            observer.execute(text("select pg_stat_clear_snapshot()"))
+            if observer.scalar(waiting):
+                break
             assert time.monotonic() < deadline
             time.sleep(0.01)
         clock[0] = datetime.fromisoformat(hold["expires_at"]) + timedelta(seconds=1)
