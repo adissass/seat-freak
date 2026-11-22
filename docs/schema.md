@@ -1,6 +1,6 @@
 # Seat Freak database schema
 
-This describes the implemented catalog, legacy orders and revision `0008` booking foundation: 30 application tables and two listing views. Booking services/routes are not yet implemented. See the [booking contract](booking-api-contract.md), [reconciliation](dbms/schema-reconciliation.md) and [implementation plan](dbms/booking-implementation-plan.md).
+This describes the implemented catalog, legacy orders and revision `0008` booking foundation: 30 application tables and two listing views. Primary booking services/routes are implemented; resale and administration remain planned. See the [booking contract](booking-api-contract.md), [reconciliation](dbms/schema-reconciliation.md) and [implementation plan](dbms/booking-implementation-plan.md).
 
 PostgreSQL 16. The source of truth is the Alembic migration in `database/migrations/versions/`. `database/schema.sql` is a `pg_dump` export of the same schema (regenerate it with `python -m backend.cli export-schema --docker seatfreak-db`).
 
