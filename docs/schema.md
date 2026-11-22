@@ -1,5 +1,7 @@
 # Seat Freak database schema
 
+This describes the **implemented catalog and legacy-order schema**, not the target booking model. See the [reconciliation](dbms/schema-reconciliation.md) and [booking plan](dbms/booking-implementation-plan.md) for missing seats, inventory, holds, payments and resale.
+
 PostgreSQL 16. The source of truth is the Alembic migration in `database/migrations/versions/`. `database/schema.sql` is a `pg_dump` export of the same schema (regenerate it with `python -m backend.cli export-schema --docker seatfreak-db`).
 
 Conventions: surrogate keys are `BIGINT GENERATED ALWAYS AS IDENTITY` (`INTEGER` for the small lookup tables), money is `NUMERIC(10,2)`, timestamps are `TIMESTAMPTZ`, currencies are ISO 4217 codes checked by `^[A-Z]{3}$`. Enumerated values are `VARCHAR` columns guarded by `CHECK ... IN (...)` rather than Postgres enums, so adding a value is a single constraint change.
@@ -321,8 +323,8 @@ TMDB and MovieGlu do not publish ticket prices. Movie prices are seed-data estim
 
 ### Normalization notes
 
-- The schema is in 3NF. Non-key attributes depend only on their table's key. Repeating groups (performers, genres, source IDs, price snapshots) are separate tables, and M:N relationships use junction tables with composite primary keys.
-- `venues` and `theaters` keep `city`, `state` and `postal_code` together. In the strictest reading, `postal_code → city, state` is a transitive dependency. It's kept because US ZIP codes don't map cleanly to one city, and sources disagree on city names for the same ZIP. A separate `postal_codes` table would add joins to every location query while fixing no real anomaly.
+- Repeating groups (performers, genres, source IDs, price snapshots) are separate tables, and M:N relationships use composite-key junctions. Normal-form claims depend on stated functional dependencies; derived values and transaction-price snapshots need explicit justification. See the reconciliation for the bounded analysis rather than a schema-wide 3NF certification.
+- `venues` and `theaters` retain source location attributes together. Do not assume `postal_code → city, state` as a universal functional dependency: source city names and postal boundaries do not establish that rule. No postal-code decomposition is required without an actual invariant.
 - `categories` is self-referencing (Music › Rock). `UNIQUE (parent_id, name) NULLS NOT DISTINCT` (PG 15+) also prevents two top-level categories with the same name.
 
 ### Indexes

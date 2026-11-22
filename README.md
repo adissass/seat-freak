@@ -1,10 +1,10 @@
 # Seat Freak
 
-Find, compare and track cheap tickets for live events (concerts, sports, theatre) and movies. Developed for **CS4604: Database Management Systems** at Virginia Tech.
+Discover movies, concerts and sports, select seats or GA tickets, and complete a simulated booking. Developed for **CS4604: Database Management Systems** at Virginia Tech.
 
-Event data comes from Ticketmaster and SeatGeek, movie data from TMDB and MovieGlu. Everything is cached in PostgreSQL, and the API reads only from the database. Purchases are simulated orders; real purchases link out to the seller.
+**Current implementation:** catalog aggregation, source-price comparison, accounts, saves, alerts and legacy selection orders; the React frontend is a fixture-based demo. Seat inventory, holds, payment records, owned-ticket resale and booking administration are planned, not implemented. External catalog data is cached in PostgreSQL; booking will use generated local inventory, with no real charge or admission tickets.
 
-For project history, decisions, and handoff notes, see the [project timeline](docs/project-timeline.md).
+See [product scope](PRD.md), the [schema reconciliation](docs/dbms/schema-reconciliation.md), the [booking implementation plan](docs/dbms/booking-implementation-plan.md), and the [project timeline](docs/project-timeline.md).
 
 ## Stack
 
