@@ -34,8 +34,10 @@ they do not replace seats, holds, ownership or payment records.
 The current backend implements catalog/search, authentication, saved items,
 alerts and legacy price-snapshot orders. The React foundation is a fixture-based
 demo. Revision `0008` adds the inventory/hold/order/payment/resale schema and
-[typed API handoff](docs/booking-api-contract.md); services, ownership transfers
-and booking/admin screens remain implementation work. See the plan for dependencies.
+[typed API handoff](docs/booking-api-contract.md). The primary booking service/API
+now supports holds, simulated payment, owned tickets and cancellation. Resale
+transfers, administration and connected booking screens remain implementation
+work. #46 supplies representative seed scenarios separately; see the plan for dependencies.
 
 Keep FastAPI, PostgreSQL and the approved React visual direction. Real purchases,
 real admission tickets and real payment processing are excluded. Stripe test

@@ -3,7 +3,8 @@
 Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed React screens remain pending. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Primary booking endpoints are now mounted separately under `/api/booking`; see the [booking contract](booking-api-contract.md). React booking screens remain fixture-only.
 
 Issue #45 adds the [typed planned booking contract](booking-api-contract.md) and
-[standalone OpenAPI artifact](booking-openapi.json). Those endpoints are not live.
+[standalone OpenAPI artifact](booking-openapi.json). Its primary booking subset
+is now live; the resale/admin subset remains planned.
 Current showtime/cheapest-movie responses add nullable `booking_event_id`; it
 identifies a configured occurrence link, not available local inventory. #29
 should preserve the link for #32 and keep null/unconfigured screenings discovery-only.

@@ -151,7 +151,14 @@ decisions, response examples, and pending implementation boundaries.
 | Watchlist | `GET`/`POST /api/watchlist`, `DELETE /api/watchlist/{id}` |
 | Price alerts | `GET`/`POST /api/alerts`, `POST /api/alerts/{id}/reset`, `/pause`, `/resume`, `DELETE /api/alerts/{id}` |
 | Orders | `GET`/`POST /api/orders` (optional `Idempotency-Key` header makes retries return the original order), `POST /api/orders/{id}/cancel` (before the event or showtime starts) |
+| Local booking | Under `/api/booking`: public `GET /events/{id}/inventory`; authenticated `GET`/`POST /holds`, `POST /holds/release`, `GET`/`POST /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`, `GET /tickets`, `GET /tickets/{id}` |
 | Admin | `POST /api/admin/sync`, `GET /api/admin/sync-runs` |
+
+Booking needs explicitly configured local stock; #46 adds representative demo
+scenarios. Catalog records without that configuration remain discovery-only.
+The React frontend still uses fixtures; exercise these backend routes through
+`/api/docs` until its integration work lands. See the [booking contract](docs/booking-api-contract.md)
+for holds, required confirmation idempotency keys and decimal-string amounts.
 
 Price alerts are checked after every sync and whenever an alert is created, reset or resumed. Paused alerts are never triggered. Triggered alerts show up in `GET /api/alerts?triggered=true`.
 
