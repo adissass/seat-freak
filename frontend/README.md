@@ -82,6 +82,22 @@ Transitional actions:
 
 A provider price is not local ticket stock. "No current price" never means sold out.
 
+## Accounts (API mode)
+
+`/register`, `/login` and `/account` use the existing auth endpoints through the
+shared request layer (`src/lib/auth.tsx`), following the contract's decision:
+
+- **Token storage:** the Bearer token is kept in `sessionStorage` under `seatfreak.accessToken`; never in `localStorage` or the URL. If storage is blocked, the session lives in memory and the sign-in form says that a reload signs out.
+- **Restoring a session:** after a reload the token is verified with `GET /auth/me` before any account data is shown. A 401 clears it. A network failure keeps account data hidden and offers a retry.
+- **Registering:** registration is followed by an explicit login; registering never authenticates on its own.
+- **Ending a session:** sign-out is client-side clearing. The JWT `exp` schedules automatic sign-out, and any protected request that returns 401 (`useAuth().request`) also signs out. Both show "Your session expired" and keep a safe return path. Failed logins never trigger that handler.
+- **Return links:** `?next=` only accepts same-app paths (not `//host`, absolute URLs, backslashes or the auth pages themselves). Signing in just returns to the page; it never creates a hold or promises a selection is still available.
+- **Late responses:** a generation counter drops responses that arrive after a sign-out or a different sign-in.
+- **Demo mode:** no auth requests are made, and `/login` explains that accounts need API mode.
+
+Follow-up tickets (#30 saves, #33 alerts, #32 booking) should call `useAuth().request`
+for protected endpoints so expiry handling stays in one place.
+
 ## Browser smoke tests
 
 One-time browser installation, then run from `frontend/`:

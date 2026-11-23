@@ -1,4 +1,4 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Bookmark, CalendarDays, MapPin, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { LoadError } from "@/components/load-error";
 import { eventWhen, formatPrice } from "@/data/catalog";
 import { getApiEvent, type EventDetailView, type SourceOffer } from "@/data/event-api";
 import { useAsync } from "@/lib/use-async";
+import { signInPath, useAuth } from "@/lib/auth";
 import { NotFound } from "./event-page";
 
 const HISTORY_ROWS = 8;
@@ -64,15 +65,7 @@ function EventDetail({ event }: { event: EventDetailView }) {
             {event.status !== "scheduled" && <Badge variant="destructive">{capitalize(event.status)}</Badge>}
           </div>
         </div>
-        <div className="gated-action">
-          <Button variant="outline" disabled aria-describedby="save-gated">
-            <Bookmark data-icon="inline-start" />
-            Save event
-          </Button>
-          <p id="save-gated" className="fine-print">
-            Saving needs an account. Coming soon.
-          </p>
-        </div>
+        <SaveGate />
       </div>
       <div className="event-detail-grid">
         <div>
@@ -144,6 +137,32 @@ function EventDetail({ event }: { event: EventDetailView }) {
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+function SaveGate() {
+  const { status } = useAuth();
+  const { pathname } = useLocation();
+  if (status !== "signed-in")
+    return (
+      <div className="gated-action">
+        <Button variant="outline" render={<Link to={signInPath(pathname)} />} nativeButton={false}>
+          <Bookmark data-icon="inline-start" />
+          Sign in to save
+        </Button>
+        <p className="fine-print">You’ll come back to this event.</p>
+      </div>
+    );
+  return (
+    <div className="gated-action">
+      <Button variant="outline" disabled aria-describedby="save-gated">
+        <Bookmark data-icon="inline-start" />
+        Save event
+      </Button>
+      <p id="save-gated" className="fine-print">
+        Saving to your account is coming soon.
+      </p>
     </div>
   );
 }

@@ -1317,3 +1317,82 @@ dd {
     flex-wrap: wrap;
   }
 }
+
+/* Accounts (#28) */
+.header-account {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.account-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.account-control svg {
+  width: 18px;
+  height: 18px;
+}
+a.account-control:hover {
+  text-decoration: underline;
+}
+.account-checking {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.account-name {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auth-page {
+  max-width: 560px;
+}
+.auth-page h1 {
+  font-size: 56px;
+}
+.auth-intro {
+  color: var(--muted-foreground);
+  font-size: 17px;
+  margin: 12px 0 28px;
+}
+.auth-page > [data-slot="alert"] {
+  margin-bottom: 20px;
+}
+.auth-form [data-slot="button"][type="submit"] {
+  width: 100%;
+}
+.auth-switch {
+  margin-top: 24px;
+  font-size: 15px;
+}
+.auth-switch a {
+  text-decoration: underline;
+}
+.account-facts {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 24px;
+}
+.auth-page > .fine-print {
+  margin-bottom: 20px;
+}
+@media (max-width: 760px) {
+  .header-account > [data-slot="badge"] {
+    display: none;
+  }
+  .account-control {
+    font-size: 13px;
+  }
+  .account-name {
+    max-width: 8ch;
+  }
+  .auth-page h1 {
+    font-size: 44px;
+  }
+  .account-facts {
+    grid-template-columns: 1fr;
+  }
+}

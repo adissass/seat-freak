@@ -1,6 +1,7 @@
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { DemoProvider } from "@/lib/demo-context";
+import { AuthProvider } from "@/lib/auth";
 import { config, isApiMode } from "@/lib/config";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
@@ -9,11 +10,13 @@ import { DiscoverPage } from "@/pages/discover-page";
 import { EventPage, NotFound } from "@/pages/event-page";
 import { CheckoutPage, ConfirmationPage } from "@/pages/checkout-page";
 import { ComponentsPage } from "@/pages/components-page";
+import { AccountPage, LoginPage, RegisterPage, RequireAccount } from "@/pages/auth-pages";
 
 export default function App() {
   if (config.mode === "invalid") return <ConfigError problem={config.problem} />;
   return (
     <BrowserRouter>
+      <AuthProvider>
       <DemoProvider>
         <Routes>
           <Route element={<AppShell />}>
@@ -31,11 +34,22 @@ export default function App() {
               path="confirmation"
               element={isApiMode ? <NotYetInApi title="Booking isn’t available yet." /> : <ConfirmationPage />}
             />
+            <Route path="login" element={<LoginPage />} />
+            <Route path="register" element={<RegisterPage />} />
+            <Route
+              path="account"
+              element={
+                <RequireAccount>
+                  <AccountPage />
+                </RequireAccount>
+              }
+            />
             <Route path="components" element={<ComponentsPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
       </DemoProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

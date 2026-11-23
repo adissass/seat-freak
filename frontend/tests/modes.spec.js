@@ -12,3 +12,13 @@ test("demo mode stays offline: no requests leave the dev server", async ({ page,
   await expect(page.locator(".event-facts")).toContainText("Fri, Nov 20, 2026 · 7:30 PM ET");
   expect(outside).toEqual([]);
 });
+
+test("demo mode has no sign-in and explains that accounts need API mode", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".site-header").getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  await page.goto("/login");
+  await expect(page.getByText("Accounts need API mode.")).toBeVisible();
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/login\?next=%2Faccount$/);
+  await expect(page.getByText("Accounts need API mode.")).toBeVisible();
+});

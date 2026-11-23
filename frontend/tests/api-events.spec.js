@@ -92,7 +92,7 @@ test("lists API events with their own times, TBA, missing prices and estimates",
   await expect(utc.locator(".price")).toHaveText("Est. from $20.00 / ticket");
   await expect(utc.locator(".poster-title")).toContainText("MIDNIGHT");
   await expect(timed.getByRole("button", { name: /save/i })).toHaveCount(0);
-  await expect(page.getByText("Live catalog").first()).toBeVisible();
+  await expect(page.locator(".site-footer")).toContainText("Events and stored prices from the Seat Freak API.");
   await expect(page.getByText("Hollow Pines Live")).toHaveCount(0);
   await expect(page.getByLabel("Featured demo event")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -247,7 +247,7 @@ test("event details show provider offers, availability and history; booking stay
   await expect(page.locator(".price-history tbody tr").first()).toContainText("Ticketmaster");
 
   await expect(page.getByRole("button", { name: "Booking coming soon" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save event" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sign in to save" })).toHaveAttribute("href", "/login?next=%2Fevents%2F7");
   await expect(page.getByText("Continue to demo checkout")).toHaveCount(0);
   expect(requests.map((u) => u.pathname)).toContain("/api/events/7");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

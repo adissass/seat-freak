@@ -1,6 +1,6 @@
 # Frontend integration contract — v1
 
-Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed event discovery and details are implemented in #27; auth, movies, saves and booking screens remain pending. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Its future booking endpoints are not part of this implemented v1 contract.
+Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed event discovery and details (#27) and accounts (#28) are implemented; movies, saves and booking screens remain pending. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Its future booking endpoints are not part of this implemented v1 contract.
 
 Issue #45 adds the [typed planned booking contract](booking-api-contract.md) and
 [standalone OpenAPI artifact](booking-openapi.json). Those endpoints are not live.
@@ -40,6 +40,8 @@ Event query: q, city, state, start, end, category (category or parent name), max
 Movie query: q, genre (name), limit/offset as above; ordered by release date then id. Showtime query: lat+lon together, or zip; coordinates take precedence when both are provided, so the UI should send only one location method. radius_miles >0..200 (default 25); optional local YYYY-MM-DD day within 366 days; default next seven days; limit=1..200 (default 50). ZIP lookup uses known database venues/theaters, not an external geocoder. Unknown ZIP is 422. Showtime day boundaries use backend LOCAL_TIMEZONE.
 
 ## Authentication decision for #28
+Implemented in #28 (see frontend/README.md, Accounts).
+
 Use Authorization: Bearer <access_token>. Store the access token in sessionStorage under seatfreak.accessToken and mirror account state in memory. No localStorage or URL tokens. Restore after a reload by calling /auth/me before showing protected account data; public browsing must remain usable during validation. If storage is unavailable, use in-memory authentication for that page and explain that reload signs out.
 
 Register, then explicitly log in; do not assume registration authenticates. Read JWT exp only as a scheduling hint; the server remains authoritative. Default lifetime is 24 hours and is configurable. On expiry or a protected-request 401, clear credentials/account caches, preserve a safe intended action, and prompt login. Do not run that global handler for failed login credentials.

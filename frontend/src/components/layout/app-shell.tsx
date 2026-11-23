@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { AccountControl } from "./account-control";
 import { Bookmark, ArrowUpRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useDemo } from "@/lib/demo-context";
@@ -41,7 +42,14 @@ export function AppShell() {
               Saved{!isApiMode && <span className="saved-count">{saved.size}</span>}
             </NavLink>
           </nav>
-          <Badge variant="secondary">{isApiMode ? "Live catalog" : "Demo mode"}</Badge>
+          {isApiMode ? (
+            <div className="header-account">
+              <Badge variant="secondary">Live catalog</Badge>
+              <AccountControl />
+            </div>
+          ) : (
+            <Badge variant="secondary">Demo mode</Badge>
+          )}
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1}>
