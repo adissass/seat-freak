@@ -7,13 +7,22 @@ import { EventPoster } from "@/components/events/event-poster";
 import { SellerComparison } from "@/components/events/seller-comparison";
 import { SaveButton } from "@/components/events/save-button";
 import { PageState } from "@/components/page-state";
-import { getEvent, formatDate, formatTime } from "@/data/events";
+import { getEvent } from "@/data/events";
+import { eventWhen, fromFixture } from "@/data/catalog";
+import { isApiMode } from "@/lib/config";
+import { ApiEventPage } from "./api-event-page";
 
 export function EventPage() {
+  return isApiMode ? <ApiEventPage /> : <DemoEventPage />;
+}
+
+function DemoEventPage() {
   const { eventId } = useParams();
   const [params, setParams] = useSearchParams();
   const event = getEvent(eventId);
   if (!event) return <NotFound />;
+  const view = fromFixture(event);
+  const when = eventWhen(view, true);
   const listing =
     event.listings.find((l) => l.id === params.get("listing")) ??
     event.listings[0];
@@ -35,7 +44,7 @@ export function EventPage() {
       </div>
       <div className="event-detail-grid">
         <div>
-          <EventPoster event={event} large />
+          <EventPoster event={view} large />
           <dl className="event-facts">
             <div>
               <dt>
@@ -43,8 +52,7 @@ export function EventPage() {
                 When
               </dt>
               <dd>
-                {formatDate(event.startsAt)}, 2026 ·{" "}
-                {formatTime(event.startsAt)} ET
+                {when.date} · {when.time}
               </dd>
             </div>
             <div>
@@ -101,7 +109,11 @@ export function NotFound() {
     <div className="container page-section">
       <PageState
         title="This page isn’t on the lineup."
-        description="The event or page couldn’t be found. Browse the demo lineup to start again."
+        description={
+          isApiMode
+            ? "The event or page couldn’t be found. It may have been removed from the catalog."
+            : "The event or page couldn’t be found. Browse the demo lineup to start again."
+        }
         action={
           <Button render={<Link to="/" />} nativeButton={false}>
             Explore events

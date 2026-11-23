@@ -4,6 +4,7 @@ import { Bookmark, ArrowUpRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useDemo } from "@/lib/demo-context";
 import { cn } from "@/lib/utils";
+import { isApiMode } from "@/lib/config";
 
 export function Brand({ stacked = false }: { stacked?: boolean }) {
   return (
@@ -37,10 +38,10 @@ export function AppShell() {
             </NavLink>
             <NavLink to="/saved">
               <Bookmark aria-hidden="true" />
-              Saved<span className="saved-count">{saved.size}</span>
+              Saved{!isApiMode && <span className="saved-count">{saved.size}</span>}
             </NavLink>
           </nav>
-          <Badge variant="secondary">Demo mode</Badge>
+          <Badge variant="secondary">{isApiMode ? "Live catalog" : "Demo mode"}</Badge>
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1}>
@@ -51,11 +52,19 @@ export function AppShell() {
           <Link to="/" aria-label="Seat Freak home">
             <Brand />
           </Link>
-          <p>
-            Fictional events. Illustrative USD prices.
-            <br />
-            No payments, reservations, or backend connection.
-          </p>
+          {isApiMode ? (
+            <p>
+              Events and stored prices from the Seat Freak API.
+              <br />
+              No payments, reservations, or provider bookings.
+            </p>
+          ) : (
+            <p>
+              Fictional events. Illustrative USD prices.
+              <br />
+              No payments, reservations, or backend connection.
+            </p>
+          )}
           <Link to="/components">
             Component library <ArrowUpRight aria-hidden="true" />
           </Link>

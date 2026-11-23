@@ -21,6 +21,7 @@ import { SellerComparison } from "@/components/events/seller-comparison";
 import { OrderSummary } from "@/components/events/order-summary";
 import { PageState } from "@/components/page-state";
 import { events } from "@/data/events";
+import { fromFixture } from "@/data/catalog";
 
 export function ComponentsPage() {
   const [seller, setSeller] = useState(events[0].listings[0].id);
@@ -137,7 +138,7 @@ export function ComponentsPage() {
           quantity to see the shared summary respond.
         </p>
         <div className="library-grid product-previews">
-          <EventCard event={events[0]} />
+          <EventCard event={fromFixture(events[0])} />
           <div>
             <SellerComparison
               event={events[0]}

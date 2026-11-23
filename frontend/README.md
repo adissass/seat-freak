@@ -1,7 +1,16 @@
 # Seat Freak frontend
 
-React + TypeScript + Vite. The Record Store Index UI currently uses local,
-fictional fixtures and makes no backend requests.
+React + TypeScript + Vite. The Record Store Index UI runs in one of two explicit
+data modes:
+
+| `VITE_DATA_MODE` | What it does |
+| ---------------- | ------------ |
+| `demo` (default) | Local fictional fixtures. No network requests. |
+| `api`            | Event discovery and details come from the FastAPI catalog at `VITE_API_BASE_URL`. |
+
+Any other value shows a configuration error instead of silently picking a mode.
+In API mode a failed request shows the error with a retry; it never falls back to
+fixtures.
 
 From the repository root:
 
@@ -39,12 +48,39 @@ The shadcn controls are source files in this repo. Use their variants instead of
 restyling each screen. Build product components by composing those controls;
 the component gallery uses the same components as the browsing flow.
 
-The proposed integration decisions and endpoint examples are in
+The integration decisions and endpoint examples are in
 [the frontend API contract](../docs/frontend-api-contract.md).
 
-Backend integration is deliberately pending. When the contract is stable,
-replace the fixture reads with an API layer that maps responses to the UI
-types; confirm pricing, authentication, availability, and order behavior then.
+## API mode
+
+Start the seeded backend (see the root README), then in the repository `.env`:
+
+```bash
+VITE_DATA_MODE=api
+VITE_API_BASE_URL=http://127.0.0.1:8000/api   # "/api" is appended if missing
+```
+
+and run `npm --prefix frontend run dev` (port 5173, which the API allows via CORS).
+
+| Piece | Where |
+| ----- | ----- |
+| Mode and base URL parsing | `src/lib/config.ts` |
+| Shared request helper, `ApiError`, safe id parsing | `src/lib/api.ts`: auth, movie and watchlist work should call `apiRequest` rather than `fetch` |
+| Superseded requests aborted and ignored | `src/lib/use-async.ts` |
+| Event wire types and mapping | `src/data/event-api.ts` |
+| Shared event view, time and money rules | `src/data/catalog.ts` |
+
+What API mode supports today:
+- **Discovery:** search, category, city, date range, date/price sort and pagination (12 per page), all sent as API parameters. Search text, category and sort are in the URL; city, dates and page are not yet (#34 owns URL state).
+- **Event details:** per-source offers with the API's `available` flag, labelled seed estimates, and price history.
+- **Times:** each event uses its own timezone. Events without one are shown in UTC and labelled; time-TBA events show the local date and "Time TBA".
+
+Transitional actions:
+- **Saving and booking:** disabled in API mode, with an explanation.
+- **`/saved`, `/checkout/…` and `/confirmation`:** show a "not connected yet" page instead of running fixture-only handlers on API ids.
+- **Follow-up tickets:** saves (#30), auth (#28) and booking (#32) replace these gates.
+
+A provider price is not local ticket stock. "No current price" never means sold out.
 
 ## Browser smoke tests
 
@@ -57,7 +93,20 @@ npm run test:e2e
 
 Tests cover the demo checkout total, seller selection, saved events, search,
 filters, invalid routes, and keyboard tabs at desktop and mobile sizes.
-The test runner starts a local Vite server on port 4175. Screenshot evidence
+
+The runner starts three Vite servers:
+
+| Port | Mode | Used by |
+| ---- | ---- | ------- |
+| 4175 | demo | demo specs |
+| 4176 | API mode, pointed at a placeholder host | `api-*.spec.js`, which answer every request with `page.route`, so they need no backend |
+| 4177 | invalid mode | the configuration-error test |
+
+The seeded-API smoke check (`api-smoke.spec.js`) is skipped unless you point it at a running seeded backend:
+
+```bash
+SEATFREAK_SMOKE_API=http://127.0.0.1:8000/api npx playwright test api-smoke
+``` Screenshot evidence
 is written to the ignored `frontend/test-results/` directory.
 
 For static hosting, configure a fallback to `index.html` so direct route links

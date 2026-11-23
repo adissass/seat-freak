@@ -133,7 +133,8 @@ A Locust load test for the search, cheapest and detail endpoints is in [`loadtes
 |---|---|
 | `backend (python 3.12)` | pinned `backend/requirements.txt`, `alembic upgrade head` on an empty database, then the full backend suite with the 100% coverage gate (migration, concurrency and volume tests included) |
 | `backend (python 3.13)` | the same on Python 3.13 |
-| `frontend (build and browser tests)` | `npm ci` from the lockfile, `npm run build`, then the Playwright tests on desktop and mobile Chromium |
+| `frontend (build and browser tests)` | `npm ci` from the lockfile, `npm run build`, then the Playwright tests on desktop and mobile Chromium, in demo mode and in API mode with intercepted requests |
+| `frontend against the seeded API` | Migrates and seeds Postgres, starts uvicorn, then runs `api-smoke.spec.js` against the real API responses |
 
 When a job fails it uploads its reports as artifacts: JUnit XML and coverage for the backend, and Playwright traces and screenshots for the frontend. Those three check names are what branch protection would require. Changing branch protection is up to the repository admins.
 

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/native-select";
 import { OrderSummary } from "@/components/events/order-summary";
 import { EventPoster } from "@/components/events/event-poster";
+import { fromFixture } from "@/data/catalog";
 import { PageState } from "@/components/page-state";
 import { getEvent, formatDate, formatTime, formatMoney } from "@/data/events";
 import { useDemo } from "@/lib/demo-context";
@@ -71,7 +72,7 @@ export function CheckoutPage() {
       <div className="checkout-layout">
         <div>
           <div className="checkout-event">
-            <EventPoster event={event} />
+            <EventPoster event={fromFixture(event)} />
             <div>
               <h2>{event.name}</h2>
               <p>

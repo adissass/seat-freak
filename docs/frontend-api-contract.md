@@ -1,6 +1,6 @@
 # Frontend integration contract — v1
 
-Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed React screens remain pending. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Its future booking endpoints are not part of this implemented v1 contract.
+Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed event discovery and details are implemented in #27; auth, movies, saves and booking screens remain pending. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Its future booking endpoints are not part of this implemented v1 contract.
 
 Issue #45 adds the [typed planned booking contract](booking-api-contract.md) and
 [standalone OpenAPI artifact](booking-openapi.json). Those endpoints are not live.
@@ -12,11 +12,9 @@ should preserve the link for #32 and keep null/unconfigured screenings discovery
 OpenAPI at /api/openapi.json and backend/schemas/ define the wire shapes. This contract adds UI interpretation and lifecycle decisions. #21 owns eligible-offer queries; #22 owns order idempotency; #27/#28/#29/#30–#34 own frontend integration. No DB schema change is required for #20.
 
 ## Modes and local setup
-Current frontend: standalone demo only; npm --prefix frontend run dev still uses fictional fixtures. API configuration is not implemented by adding an environment variable alone.
+Implemented in #27 (see frontend/README.md): VITE_DATA_MODE=demo|api, default demo; invalid values show a configuration error. API mode requires VITE_API_BASE_URL (existing example: http://127.0.0.1:8000/api). Keep /api exactly once. Do not send auth or product requests in demo mode. No automatic fixture fallback after API failures. Separate demo IDs/state from API/account state.
 
-Target for #27: VITE_DATA_MODE=demo|api, default demo; reject invalid values visibly. API mode requires VITE_API_BASE_URL (existing example: http://127.0.0.1:8000/api). Keep /api exactly once. Do not send auth or product requests in demo mode. No automatic fixture fallback after API failures. Separate demo IDs/state from API/account state.
-
-Seeded API setup follows README: configure .env/JWT_SECRET, start Docker PostgreSQL, install backend dependencies, alembic upgrade head, backend.cli seed, then uvicorn backend.main:app --reload. Seed reset is destructive and optional. Until #27 merges, inspect seeded responses through /api/docs or curl; there is no API-backed React mode yet. Vite reads the repository .env; never expose provider keys/JWT_SECRET using a VITE_ prefix.
+Seeded API setup follows README: configure .env/JWT_SECRET, start Docker PostgreSQL, install backend dependencies, alembic upgrade head, backend.cli seed, then uvicorn backend.main:app --reload. Seed reset is destructive and optional. Set VITE_DATA_MODE=api to browse seeded events in React; /api/docs remains useful for other endpoints. Vite reads the repository .env; never expose provider keys/JWT_SECRET using a VITE_ prefix.
 
 ## Navigation and identifiers
 Events is the default public route; Movies is a separate discovery section. Event categories are filters, not separate top-level products. Browsing remains public. Require login only for saved items, alerts and simulated checkout, then return to a validated same-origin app path.

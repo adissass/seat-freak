@@ -3,51 +3,46 @@ import { ArrowRight, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EventPoster } from "./event-poster";
 import { SaveButton } from "./save-button";
-import {
-  formatDate,
-  formatMoney,
-  formatTime,
-  lowestPrice,
-} from "@/data/events";
-import type { Event } from "@/data/events";
+import { eventWhen, formatPrice, type EventView } from "@/data/catalog";
 
-export function EventCard({ event }: { event: Event }) {
+export function EventCard({ event, canSave = true }: { event: EventView; canSave?: boolean }) {
+  const when = eventWhen(event);
   return (
     <article className="event-card">
-      <Link
-        to={`/events/${event.id}`}
-        aria-label={`View ${event.name}`}
-        className="poster-link"
-      >
+      <Link to={`/events/${event.key}`} aria-label={`View ${event.name}`} className="poster-link">
         <EventPoster event={event} />
       </Link>
       <div className="event-card-heading">
         <h3>
-          <Link to={`/events/${event.id}`}>{event.name}</Link>
+          <Link to={`/events/${event.key}`}>{event.name}</Link>
         </h3>
-        <SaveButton eventId={event.id} compact />
+        {canSave && <SaveButton eventId={event.key} compact />}
       </div>
       <p className="event-time">
-        {formatDate(event.startsAt)} · {formatTime(event.startsAt)} ET
+        {when.date} · {when.time}
       </p>
       <p className="event-location">
         <MapPin aria-hidden="true" />
         {event.venue} · {event.city}
       </p>
       <div className="event-card-actions">
-        <div className="price">
-          <span className="price-label">From </span>
-          {formatMoney(lowestPrice(event))}
-          <span className="price-unit"> / ticket</span>
-        </div>
-        <Button
-          nativeButton={false}
-          render={<Link to={`/events/${event.id}`} />}
-        >
-          Compare
+        <EventPrice event={event} />
+        <Button nativeButton={false} render={<Link to={`/events/${event.key}`} />}>
+          {event.priceKind === "demo" ? "Compare" : "Details"}
           <ArrowRight data-icon="inline-end" />
         </Button>
       </div>
     </article>
+  );
+}
+
+export function EventPrice({ event }: { event: EventView }) {
+  if (!event.fromPrice) return <div className="price price-missing">No current price</div>;
+  return (
+    <div className="price">
+      <span className="price-label">{event.priceKind === "estimate" ? "Est. from " : "From "}</span>
+      {formatPrice(event.fromPrice)}
+      <span className="price-unit"> / ticket</span>
+    </div>
   );
 }
