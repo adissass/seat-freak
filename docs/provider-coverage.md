@@ -6,15 +6,16 @@ Audit of what each configured data source actually returns for the demo area. Re
 
 | Source | Access on 2026-11-17 | Events | Real ticket prices | Movie metadata | Showtimes | Notes and limits |
 |---|---|---|---|---|---|---|
-| Ticketmaster Discovery v2 | **Real key, working** | 22 events (one page) in Blacksburg, Roanoke and Salem | **None.** 0 of 22 events had `priceRanges` | — | — | 5,000 calls/day and 5 req/s (the client throttles to 4.5/s); 100 per page, up to 5 pages. Only 12 of 22 events carry `dates.timezone`; 4 are time TBA. |
+| Ticketmaster Discovery v2 | **Real key, working** | 22 events (one page) in Blacksburg, Roanoke and Salem | **None in this sample.** 0 of 22 events had `priceRanges` | — | — | 5,000 calls/day and 5 req/s (the client throttles to 4.5/s); 100 per page, up to 5 pages. Only 12 of 22 events carry `dates.timezone`; 4 are time TBA. |
 | SeatGeek v2 | **No credentials** (`SEATGEEK_CLIENT_ID` empty): skipped, 0 requests | not available | not available (SeatGeek's `stats.lowest_price` would be the price source) | — | — | Needs a client id from seatgeek.com/account/develop. Every sync records `skipped: missing API credentials`. |
 | TMDB v3 | **Real read token, working** | — | **Never** (TMDB has no ticket data) | 39 now-playing US movies, all with runtime, IMDb id, poster, overview, release date and genres | **Never** | Region `US`, 2 now-playing pages per sync plus up to 50 detail lookups for stale movies. |
 | MovieGlu | **Not usable yet.** `MOVIEGLU_MODE=sandbox`, but both `MOVIEGLU_*_AUTHORIZATION` values are just `Basic` with no credential, so the client treats it as unconfigured: skipped, 0 requests, no evaluation requests spent | — | not available | — | not available | Sandbox and evaluation keys only return the sandbox territory (`XX`, geolocation −22.0;14.0), not real Blacksburg cinemas. |
 | `seed` and the demo sellers | internal | fictional | **fictional estimates** | real TMDB snapshot plus one fictional movie | fictional estimates | See `database/seeds/README.md`. |
 
 What this means for the demo:
-- **Live events** exist and are real, but they have **no price** until SeatGeek access is added. Ticketmaster doesn't publish prices for these events.
-- **Movie metadata** is real, but **showtimes and their prices** come only from the seed estimates until MovieGlu has working credentials. Even then, the evaluation tier would only return sandbox data.
+- **Observed provider prices:** none of the 22 Ticketmaster records in this sample had `priceRanges`, so the app has no externally observed event prices. SeatGeek credentials are the only configured route to them, and they are optional.
+- **Local booking is unaffected.** The reconciled milestone (#2) uses generated local seat/GA inventory, local prices and simulated payment. Ticketmaster event metadata plus local inventory is a complete demo path without SeatGeek. Local prices are demo prices, never shown as provider quotes.
+- **Movie metadata** is real, but **showtimes** come only from the seed until MovieGlu has working credentials. Even then, the evaluation tier would only return sandbox data.
 
 ## Sync evidence (sanitized)
 
@@ -51,11 +52,11 @@ After the repeat syncs:
 
 ```bash
 createdb -h localhost -p 5433 -U seatfreak provider_audit        # or psql ... -c "CREATE DATABASE provider_audit"
-export DATABASE_URL=postgresql+psycopg://seatfreak:seatfreak@localhost:5433/provider_audit
+export DATABASE_URL=postgresql+psycopg://seatfreak:seatfreak@localhost:5433/provider_audit   # SQLAlchemy URL for Alembic and the CLI
 backend/.venv/bin/alembic upgrade head
 backend/.venv/bin/python -m backend.cli sync            # reads keys from .env / backend/.env
 backend/.venv/bin/python -m backend.cli sync --force    # repeat: counts must not change
-psql "$DATABASE_URL" -c "SELECT source_code, status, items_upserted, message FROM sync_runs ORDER BY id"
+psql postgresql://seatfreak:seatfreak@localhost:5433/provider_audit -c "SELECT source_code, status, items_upserted, message FROM sync_runs ORDER BY id"
 ```
 
 **Fallbacks:**
