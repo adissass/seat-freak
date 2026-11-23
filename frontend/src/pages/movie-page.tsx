@@ -114,7 +114,7 @@ function MovieDetail({ movie }: { movie: Movie }) {
 function NearbyShowtimes({ movie }: { movie: Movie }) {
   const [params, setParams] = useSearchParams();
   const zip = params.get("zip") ?? DEFAULT_ZIP;
-  const radius = Number(params.get("radius")) || DEFAULT_RADIUS;
+  const radius = parseRadius(params.get("radius"));
   const days = Array.from({ length: SHOWTIME_DAYS }, (_, i) => localDay(i));
   const day = days.includes(params.get("day") ?? "") ? params.get("day")! : days[0];
   const [zipDraft, setZipDraft] = useState(zip);
@@ -232,6 +232,11 @@ function NearbyShowtimes({ movie }: { movie: Movie }) {
       </p>
     </section>
   );
+}
+
+function parseRadius(value: string | null) {
+  const miles = Number(value);
+  return RADIUS_OPTIONS.includes(miles) ? miles : DEFAULT_RADIUS;
 }
 
 function showtimeSummary(showtimes: number, theaters: number, place: string) {

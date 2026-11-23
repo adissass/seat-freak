@@ -78,6 +78,26 @@ test("empty showtime results offer a wider search", async ({ page }) => {
   await expect(summary(page)).toHaveText("1 showtime at 1 theater near Blacksburg");
 });
 
+test("unsupported radius values in the URL fall back to the default distance", async ({ page }) => {
+  for (const radius of ["-1", "100", "abc", ""]) {
+    await page.goto(`/movies/signal?radius=${radius}`);
+    await expect(page.getByLabel("Distance")).toHaveValue("25");
+    await expect(summary(page)).toHaveText("3 showtimes at 2 theaters near Blacksburg");
+    await page.reload();
+    await expect(page.getByLabel("Distance")).toHaveValue("25");
+  }
+  for (const [radius, text] of [
+    ["5", "No showtimes within 5 miles of Blacksburg"],
+    ["10", "2 showtimes at 1 theater near Blacksburg"],
+    ["25", "3 showtimes at 2 theaters near Blacksburg"],
+    ["50", "3 showtimes at 2 theaters near Blacksburg"],
+  ]) {
+    await page.goto(`/movies/signal?radius=${radius}`);
+    await expect(page.getByLabel("Distance")).toHaveValue(radius);
+    await expect(summary(page)).toContainText(text);
+  }
+});
+
 test("invalid movie ids and locations recover without a backend", async ({ page }, testInfo) => {
   await page.goto("/movies/not-a-movie");
   await expect(page.getByText("This movie isn’t showing.")).toBeVisible();
