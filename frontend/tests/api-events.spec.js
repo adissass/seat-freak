@@ -266,6 +266,19 @@ test("detail without a timezone is shown in UTC and says so; no offers is not 's
   await expect(page.getByText(/Price history/)).toHaveCount(0);
 });
 
+test("an available source without a price is never marked lowest", async ({ page }) => {
+  await mockApi(page, () => ({
+    body: detail({
+      sources: [{ source: "ticketmaster", external_id: "tm-1", url: null, sale_status: "onsale", available: true, fetched_at: "2026-11-21T12:00:00Z", current_price: null }],
+      price_history: [],
+    }),
+  }));
+  await page.goto("/events/7");
+  const offer = page.getByRole("list", { name: "Provider offers" }).getByRole("listitem");
+  await expect(offer).toContainText("No price");
+  await expect(offer).not.toContainText("Lowest available");
+});
+
 test("unknown and malformed event ids show not found; malformed ids never reach the API", async ({ page }) => {
   const requests = await mockApi(page, () => ({ status: 404, body: { detail: "Event not found" } }));
   await page.goto("/events/404");

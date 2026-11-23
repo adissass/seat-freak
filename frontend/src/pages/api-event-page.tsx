@@ -118,7 +118,7 @@ function EventDetail({ event }: { event: EventDetailView }) {
           {event.offers.length ? (
             <ul className="offer-list" aria-label="Provider offers">
               {event.offers.map((offer, i) => (
-                <OfferRow key={`${offer.source}-${i}`} offer={offer} cheapest={offer.price === event.fromPrice} />
+                <OfferRow key={`${offer.source}-${i}`} offer={offer} cheapest={offer.price !== null && offer.price === event.fromPrice} />
               ))}
             </ul>
           ) : (
