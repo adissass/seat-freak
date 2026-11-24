@@ -5,8 +5,70 @@ import { DiscoverPage } from "@/pages/discover-page";
 import { EventPage, NotFound } from "@/pages/event-page";
 import { CheckoutPage, ConfirmationPage } from "@/pages/checkout-page";
 import { ComponentsPage } from "@/pages/components-page";
+import { configurationError, dataMode } from "@/lib/api";
+import { AuthProvider } from "@/lib/auth-context";
+import { WatchlistProvider } from "@/components/api-common";
+import { ApiShell } from "@/components/layout/api-shell";
+import { CatalogPage, ApiEventPage, ApiMoviePage } from "@/pages/api-catalog";
+import {
+  AlertsPage,
+  LoginPage,
+  OrdersPage,
+  ReceiptPage,
+  SavedPage,
+} from "@/pages/api-account";
+import { ApiCheckoutPage } from "@/pages/api-checkout";
+import { PageState } from "@/components/page-state";
 
 export default function App() {
+  if (configurationError)
+    return (
+      <div className="container page-section">
+        <PageState
+          title="Check the app configuration."
+          description={configurationError}
+        />
+      </div>
+    );
+  if (dataMode === "api")
+    return (
+      <BrowserRouter>
+        <AuthProvider>
+          <WatchlistProvider>
+            <Routes>
+              <Route element={<ApiShell />}>
+                <Route index element={<CatalogPage />} />
+                <Route path="events/:eventId" element={<ApiEventPage />} />
+                <Route path="movies" element={<CatalogPage movies />} />
+                <Route path="movies/:movieId" element={<ApiMoviePage />} />
+                <Route path="login" element={<LoginPage key="login" />} />
+                <Route
+                  path="register"
+                  element={<LoginPage key="register" register />}
+                />
+                <Route path="saved" element={<SavedPage />} />
+                <Route path="alerts" element={<AlertsPage />} />
+                <Route path="orders" element={<OrdersPage />} />
+                <Route path="orders/:orderId" element={<ReceiptPage />} />
+                <Route
+                  path="checkout/events/:itemId"
+                  element={<ApiCheckoutPage />}
+                />
+                <Route
+                  path="checkout/movies/:itemId"
+                  element={<ApiCheckoutPage movie />}
+                />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+            </Routes>
+          </WatchlistProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    );
+  return <DemoApp />;
+}
+
+function DemoApp() {
   return (
     <BrowserRouter>
       <DemoProvider>

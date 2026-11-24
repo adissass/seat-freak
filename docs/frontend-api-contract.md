@@ -1,6 +1,6 @@
 # Frontend integration contract — v1
 
-Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed React screens remain pending. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Its future booking endpoints are not part of this implemented v1 contract.
+Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed React catalog, authentication and legacy-order screens are implemented. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Its future booking endpoints are not part of this implemented v1 contract.
 
 Issue #45 adds the [typed planned booking contract](booking-api-contract.md) and
 [standalone OpenAPI artifact](booking-openapi.json). Those endpoints are not live.
@@ -12,11 +12,11 @@ should preserve the link for #32 and keep null/unconfigured screenings discovery
 OpenAPI at /api/openapi.json and backend/schemas/ define the wire shapes. This contract adds UI interpretation and lifecycle decisions. #21 owns eligible-offer queries; #22 owns order idempotency; #27/#28/#29/#30–#34 own frontend integration. No DB schema change is required for #20.
 
 ## Modes and local setup
-Current frontend: standalone demo only; npm --prefix frontend run dev still uses fictional fixtures. API configuration is not implemented by adding an environment variable alone.
+Current frontend: explicit demo/API modes. `.env.example` selects API mode; an unset mode defaults to demo. `src/lib/api.ts`, the auth provider, and API route pages implement backend requests. No fixture fallback occurs after API failures.
 
 Target for #27: VITE_DATA_MODE=demo|api, default demo; reject invalid values visibly. API mode requires VITE_API_BASE_URL (existing example: http://127.0.0.1:8000/api). Keep /api exactly once. Do not send auth or product requests in demo mode. No automatic fixture fallback after API failures. Separate demo IDs/state from API/account state.
 
-Seeded API setup follows README: configure .env/JWT_SECRET, start Docker PostgreSQL, install backend dependencies, alembic upgrade head, backend.cli seed, then uvicorn backend.main:app --reload. Seed reset is destructive and optional. Until #27 merges, inspect seeded responses through /api/docs or curl; there is no API-backed React mode yet. Vite reads the repository .env; never expose provider keys/JWT_SECRET using a VITE_ prefix.
+Seeded API setup follows README: configure .env/JWT_SECRET, start Docker PostgreSQL, install backend dependencies, alembic upgrade head, backend.cli seed, then uvicorn backend.main:app --reload. Seed reset is destructive and optional. API mode uses these seeded responses; demo mode remains isolated. Vite reads the repository .env; never expose provider keys/JWT_SECRET using a VITE_ prefix.
 
 ## Navigation and identifiers
 Events is the default public route; Movies is a separate discovery section. Event categories are filters, not separate top-level products. Browsing remains public. Require login only for saved items, alerts and simulated checkout, then return to a validated same-origin app path.
@@ -116,7 +116,7 @@ Order response projection after the additive fields:
 
 Frontend request helper: check HTTP status before treating data as success, handle 204 without JSON parsing, normalize string/array detail without dumping validation input/context into the UI, and offer useful generic errors for network/non-JSON/5xx failures. Do not log credentials. 403 is permission denial, 404 missing/not-owned/stale price, 409 state conflict, 422 invalid input. Refresh affected data and require a new explicit selection when seller/price changes.
 
-## Order retry contract (implemented in #22)
+## Order retry contract (implemented in #22, canonical migration 0007)
 POST /orders body stays {"listing_id":7,"quantity":2}. New UI submissions send Idempotency-Key: <crypto.randomUUID()>; the backend accepts printable ASCII keys of 1–128 characters. Missing keys retain legacy behavior; the new checkout UI always supplies one.
 
 Key uniqueness is per authenticated user and normalized request (listing_id, quantity). First successful request returns 201 and OrderOut. A replay of the same user/key/body returns 200 and the same order id with its current persisted status, even if the listing later changes or the order was cancelled. It must never create a replacement order. Concurrent identical requests settle on that single order transaction.
@@ -127,9 +127,11 @@ Reusing a successful key with a different listing/quantity returns 409:
 ```
 Invalid key format returns 422. Different users' keys do not reveal one another's data. New intentional purchases require new keys. Persist successful key/request identity atomically with the order; failed attempts do not permanently claim a successful replay. Keep successful replay identity for the lifetime of the order; no expiry/cleanup service is required for this project.
 
-Generate and retain the key before sending. Retry uncertain submissions with the same key; changing listing/quantity is a new explicit submission. The key is stored on the order row (`orders.idempotency_key`, unique per user), so it exists exactly when the order does: a request that fails validation, availability or a 404 claims nothing and the same key can be used again. Concurrent identical submissions settle on that unique index: one returns 201, the rest return 200 with the same order.
+Generate and retain the key before sending. Retry uncertain submissions with the same key; changing listing/quantity is a new explicit submission. The key is stored on the order row (`orders.idempotency_key`, unique per user), so it exists exactly when the order does: a request that fails validation, availability or a 404 claims nothing and the same key can be used again. A transaction-scoped advisory lock serializes the exact user/key before validation; the unique index independently enforces identity. One request returns 201, the rest return 200 with the same order. Apply migrations through 0008 before running the combined application.
 
 Example: `POST /api/orders` with `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000` and `{"listing_id":7,"quantity":2}` returns 201 with order 41; sending it again returns 200 with order 41; sending the same key with `"quantity":3` returns 409; sending `Idempotency-Key: ` (empty) returns 422.
+
+The frontend saves `order_key`, `order_user`, `order_listing`, and `order_quantity` in the current URL before sending. These non-secret request identifiers survive refresh/back and do not depend on sessionStorage. Bearer tokens never appear in the URL. Reloading a pending attempt displays recovery controls without submitting automatically. Explicit retries preserve the original key/body even if a stored price becomes stale; the server can return an already committed order. A different signed-in user or offer cannot silently reuse the saved attempt. An explicit Start another order action clears the old identity and allows a separate purchase with a new key. Network/5xx failures allow retry; definite 4xx failures require reselecting from comparison. There is no automatic POST retry loop.
 
 ## Verification and handoff
 #20: validate additive fields through OpenAPI and actual API responses, including non-default timezone, missing source timezone, TBA event, ordinary event, showtime receipt and watchlist summary. Existing API tests and full backend coverage gate must pass after approval/implementation. Link this document from frontend/README.md and README.md.

@@ -101,7 +101,7 @@ export function NotFound() {
     <div className="container page-section">
       <PageState
         title="This page isn’t on the lineup."
-        description="The event or page couldn’t be found. Browse the demo lineup to start again."
+        description="The event or page couldn’t be found. Browse the event lineup to start again."
         action={
           <Button render={<Link to="/" />} nativeButton={false}>
             Explore events

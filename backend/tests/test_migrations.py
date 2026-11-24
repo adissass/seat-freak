@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from io import StringIO
 
 import pytest
 from alembic import command
@@ -8,6 +9,19 @@ from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import DBAPIError
 
 from backend.config import ROOT, get_settings
+
+
+def test_offline_migrations_include_catalog_and_checkout_schema():
+    output = StringIO()
+    config = Config(str(ROOT / "alembic.ini"), output_buffer=output)
+    command.upgrade(config, "head", sql=True)
+    sql = output.getvalue()
+    assert "CREATE TABLE events" in sql
+    assert "CREATE TABLE venues" in sql
+    assert "INSERT INTO sources" in sql
+    assert "uq_orders_user_id_idempotency_key" in sql
+    assert "'0008'" in sql
+    assert "CREATE TABLE booking_orders" in sql
 
 LEGACY_ROWS = """
 INSERT INTO users (email, password_hash, display_name) VALUES ('old@example.com', 'x', 'Old');
@@ -84,3 +98,20 @@ def test_booking_upgrade_preserves_legacy_data_and_refuses_destructive_downgrade
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM orders")) == 2
     command.upgrade(config, "0008")
+
+def test_local_0006_order_keys_upgrade_without_losing_orders(scratch_database):
+    config, engine = scratch_database
+    command.upgrade(config, "0005")
+    with engine.begin() as conn:
+        conn.execute(text(LEGACY_ROWS))
+        conn.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(128)"))
+        conn.execute(text("ALTER TABLE orders ADD CONSTRAINT uq_orders_user_id_idempotency_key UNIQUE (user_id, idempotency_key)"))
+        conn.execute(text("UPDATE orders SET idempotency_key = 'local-checkout' WHERE quantity = 1"))
+    command.stamp(config, "0006")
+    command.upgrade(config, "head")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert conn.execute(text("SELECT quantity, idempotency_key FROM orders ORDER BY id")).all() == [
+            (1, "local-checkout"), (2, None),
+        ]
+        assert conn.scalar(text("SELECT count(*) FROM available_listings")) == 0
