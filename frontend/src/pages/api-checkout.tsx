@@ -181,7 +181,7 @@ function CheckoutContent({
           title="Check your previous submission."
           description={intentError}
           action={
-            <Button nativeButton={false} render={<Link to={comparison} />}>
+            <Button role="link" nativeButton={false} render={<Link to={comparison} />}>
               Return to comparison
             </Button>
           }
@@ -216,6 +216,7 @@ function CheckoutContent({
               {pending ? "Saving order…" : "Retry same order"}
             </Button>
             <Button
+              role="link"
               variant="outline"
               nativeButton={false}
               render={<Link to="/orders" />}
@@ -239,7 +240,7 @@ function CheckoutContent({
               title="Choose a current offer."
               description="This price may have changed or become unavailable. Return to comparison and choose again."
               action={
-                <Button nativeButton={false} render={<Link to={comparison} />}>
+                <Button role="link" nativeButton={false} render={<Link to={comparison} />}>
                   Compare again
                 </Button>
               }

@@ -33,6 +33,7 @@ from backend.models import (
 from backend.services.alerts import evaluate_alerts
 from backend.services.passwords import hash_password
 from backend.sync.movies import upsert_movie
+from database.seeds.booking import seed_booking
 from database.seeds.scenarios import seed_scenarios
 
 SOURCE = "seed"
@@ -271,11 +272,12 @@ def seed(session: Session, today: date | None = None) -> dict[str, int]:
     session.flush()
 
     scenarios = seed_scenarios(session, today, now, users=users, categories=categories, venues=venues, theaters=theaters)
+    booking = seed_booking(session, today, now, users=users, categories=categories, venues=venues, theaters=theaters)
     triggered = evaluate_alerts(session)
     return {
         "users": len(users), "venues": len(venues), "events": len(events), "movies": len(movies),
         "theaters": len(theaters), "showtimes": len(showtime_listings), "orders": orders,
-        **scenarios, "alerts_triggered": len(triggered),
+        **scenarios, **booking, "alerts_triggered": len(triggered),
     }
 
 

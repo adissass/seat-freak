@@ -46,6 +46,7 @@ export function SignInPrompt() {
       description="Sign in to save items, set price alerts, and keep your simulated orders."
       action={
         <Button
+          role="link"
           nativeButton={false}
           render={
             <Link
@@ -124,6 +125,7 @@ export function SaveItemButton({
   if (!auth.user)
     return (
       <Button
+        role="link"
         variant="outline"
         nativeButton={false}
         render={
@@ -253,7 +255,7 @@ export function Offer({
       <div className="offer-action">
         <span className="price">{money(price.min_price, price.currency)}</span>
         {selectable && supported ? (
-          <Button nativeButton={false} render={<Link to={checkout} />}>
+          <Button role="link" nativeButton={false} render={<Link to={checkout} />}>
             Choose offer
           </Button>
         ) : (

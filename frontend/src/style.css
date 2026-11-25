@@ -448,6 +448,10 @@ html {
   .offer-action {
     align-items: start;
   }
+  .showtime-row .offer-row {
+    flex-basis: 100%;
+    max-width: none;
+  }
 }
 @media (max-width: 600px) {
   .movie-detail-layout {
