@@ -8,7 +8,15 @@ import {
   RequestState,
   SaveItemButton,
 } from "@/components/api-common";
-import { api, id, money, query, when } from "@/lib/api";
+import {
+  api,
+  eventDateRange,
+  id,
+  money,
+  query,
+  safeTimezone,
+  when,
+} from "@/lib/api";
 import type {
   EventDetail,
   EventSummary,
@@ -121,6 +129,15 @@ export function MovieTile({ movie }: { movie: Movie }) {
 export function CatalogPage({ movies = false }: { movies?: boolean }) {
   const [params, setParams] = useSearchParams();
   const [draft, setDraft] = useState(params.get("q") ?? "");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  let dates: { start?: string; end?: string } = {},
+    dateError = "";
+  try {
+    if (!movies) dates = eventDateRange(from, to);
+  } catch (error) {
+    dateError = (error as Error).message;
+  }
   useEffect(() => setDraft(params.get("q") ?? ""), [params]);
   const rawOffset = Number(params.get("offset") ?? 0);
   const offset =
@@ -139,12 +156,14 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
         city: params.get("city") ?? "",
         category: params.get("category") ?? "",
         sort: params.get("sort") === "price" ? "price" : "date",
+        ...dates,
         offset,
         limit: 20,
       };
   const path = `/${movies ? "movies" : "events"}${query(filters)}`;
-  const result = useResource<Page<Movie> | Page<EventSummary>>(path, (signal) =>
-    api(path, { signal }),
+  const result = useResource<Page<Movie> | Page<EventSummary>>(
+    dateError ? null : path,
+    (signal) => api(path, { signal }),
   );
   function update(key: string, value: string) {
     setParams((current) => {
@@ -204,6 +223,30 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
               />
             </label>
             <label>
+              From date
+              <input
+                type="date"
+                value={from}
+                aria-invalid={Boolean(dateError)}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  update("offset", "");
+                }}
+              />
+            </label>
+            <label>
+              To date
+              <input
+                type="date"
+                value={to}
+                aria-invalid={Boolean(dateError)}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  update("offset", "");
+                }}
+              />
+            </label>
+            <label>
               Category
               <select
                 value={params.get("category") ?? ""}
@@ -233,12 +276,20 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
           variant="outline"
           onClick={() => {
             setDraft("");
+            setFrom("");
+            setTo("");
             setParams({});
           }}
         >
           Clear filters
         </Button>
       </form>
+      {!movies && (
+        <p className="fine-print">
+          Date filters use America/New_York local days.
+        </p>
+      )}
+      {dateError && <p role="alert">{dateError}</p>}
       <RequestState {...result} />
       {result.data && (
         <>
@@ -303,9 +354,10 @@ export function upcoming(
   timezone: string | null,
   tba: boolean,
 ): boolean {
+  if (!Number.isFinite(Date.parse(starts))) return false;
   if (!tba) return Date.parse(starts) > Date.now();
   const formatter = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: timezone ?? "America/New_York",
+    timeZone: safeTimezone(timezone, true),
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -327,8 +379,7 @@ export async function eventOffers(eventId: number, signal?: AbortSignal) {
     );
     return (
       available &&
-      (!sources.length ||
-        sources.some((source) => source.available))
+      (!sources.length || sources.some((source) => source.available))
     );
   });
   return { event, offers };
@@ -385,27 +436,43 @@ export function ApiEventPage() {
             <section className="comparison-panel">
               <h2>Compare sellers.</h2>
               <p>
-                Starting prices per ticket. Confirmed totals appear on your
-                simulated order.
+                Stored provider prices are separate from local ticket inventory.
+                Seat selection is coming soon.
               </p>
               {data.offers.map((price) => (
-                <Offer
-                  key={price.listing_id}
-                  price={price}
-                  checkout={`/checkout/events/${eventId}?listing=${id(price.listing_id)}`}
-                />
+                <Offer key={price.listing_id} price={price} />
               ))}
               {!data.offers.length && (
                 <p>
-                  No available offers. Browse another event or set a price
-                  alert.
+                  No available provider prices. Local ticket availability is
+                  separate; you can still set a price alert.
                 </p>
               )}
-              {data.event.sources.some((source) => !source.available) && (
-                <p className="fine-print">
-                  Unavailable seller links remain in the event history.
-                </p>
-              )}
+              <ul aria-label="Provider status">
+                {data.event.sources
+                  .filter(
+                    (source) =>
+                      !data.offers.some(
+                        (price) => price.source === source.source,
+                      ),
+                  )
+                  .map((source) => (
+                    <li key={`${source.source}:${source.external_id}`}>
+                      {source.source} ·{" "}
+                      {source.available ? "Price unavailable" : "Not selling"}
+                      {source.current_price && (
+                        <>
+                          {" "}
+                          · Last recorded:{" "}
+                          {money(
+                            source.current_price.min_price,
+                            source.current_price.currency,
+                          )}
+                        </>
+                      )}
+                    </li>
+                  ))}
+              </ul>
             </section>
           </div>
           {data.event.price_history.length > 0 && (
@@ -561,7 +628,6 @@ export function ApiMoviePage() {
                   <Offer
                     price={show.price}
                     selectable={upcoming(show.starts_at, show.timezone, false)}
-                    checkout={`/checkout/movies/${id(movieId)}?listing=${id(show.price.listing_id)}&${new URLSearchParams({ day: new Intl.DateTimeFormat("sv-SE", { timeZone: show.timezone }).format(new Date(show.starts_at)) })}`}
                   />
                 ) : (
                   <p>Price unavailable</p>

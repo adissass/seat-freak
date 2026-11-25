@@ -51,7 +51,7 @@ export function ApiShell() {
       {auth.notice && (
         <div className="container connection-notice" role="status">
           {auth.notice}{" "}
-          {!auth.user && (
+          {auth.canRetry && (
             <Button variant="outline" onClick={auth.recheck}>
               Retry account connection
             </Button>

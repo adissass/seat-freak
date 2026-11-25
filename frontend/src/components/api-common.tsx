@@ -230,15 +230,11 @@ export function AlertForm({
 }
 export function Offer({
   price,
-  checkout,
   selectable = true,
 }: {
   price: Price;
-  checkout: string;
   selectable?: boolean;
 }) {
-  // The checkout arithmetic supports USD only. Other currencies remain visible.
-  const supported = price.currency === "USD";
   return (
     <div className="offer-row">
       <div>
@@ -254,15 +250,11 @@ export function Offer({
       </div>
       <div className="offer-action">
         <span className="price">{money(price.min_price, price.currency)}</span>
-        {selectable && supported ? (
-          <Button role="link" nativeButton={false} render={<Link to={checkout} />}>
-            Choose offer
-          </Button>
-        ) : (
-          <p className="fine-print">
-            {supported ? "Unavailable" : "Checkout supports USD only"}
-          </p>
-        )}
+        <p className="fine-print">
+          {selectable
+            ? "Provider price only · seat booking coming soon"
+            : "Provider offer unavailable"}
+        </p>
       </div>
     </div>
   );

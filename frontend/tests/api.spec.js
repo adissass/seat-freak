@@ -89,8 +89,12 @@ async function setup(page) {
         description: "An event loaded through the API.",
         venue: { name: event.venue_name, city: event.city },
         sources: [
-          { source: "seed", sale_status: "unknown",
-            available: true, current_price: price },
+          {
+            source: "seed",
+            sale_status: "unknown",
+            available: true,
+            current_price: price,
+          },
         ],
         price_history: [
           {
@@ -298,8 +302,17 @@ test("login, movie watchlist, alerts, persisted receipt and cancellation", async
   await expect(
     page.getByText("Price alert saved.", { exact: false }),
   ).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
-  await page.getByRole("link", { name: "Choose offer", exact: true }).click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+  await expect(page.getByRole("link", { name: "Choose offer" })).toHaveCount(0);
+  await expect(
+    page.getByText("Provider price only · seat booking coming soon"),
+  ).toBeVisible();
+  // Keep legacy selection-order regression coverage, independently of discovery's future booking handoff.
+  await page.goto(`/checkout/movies/2?listing=21&day=${starts.slice(0, 10)}`);
   await page.getByLabel("Ticket quantity").selectOption("3");
   await expect(page.locator(".summary-total")).toContainText("$37.50 USD");
   await page.getByRole("button", { name: "Confirm simulated order" }).click();
@@ -484,15 +497,14 @@ test("unavailable offers and unknown prices remain unavailable", async ({
         ...event,
         venue: { name: "Hall", city: "Blacksburg" },
         description: null,
-        sources: [{ source: "seed", sale_status: "soldout",
-          available: false }],
+        sources: [{ source: "seed", sale_status: "soldout", available: false }],
         price_history: [],
       },
     }),
   );
   await page.goto("/events/1");
   await expect(
-    page.getByText("No available offers.", { exact: false }),
+    page.getByText("No available provider prices.", { exact: false }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Choose offer" })).toHaveCount(0);
 });
@@ -515,4 +527,230 @@ test("registration requires an explicit login and rejects external return URLs",
   await page.getByRole("link", { name: "Sign in", exact: true }).last().click();
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/login\?returnTo=%2F$/);
+});
+
+test("event date filters use local day bounds and reject reversed ranges", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.goto("/");
+  await page.getByLabel("From date", { exact: true }).fill("2026-03-08");
+  await page.getByLabel("To date", { exact: true }).fill("2026-03-08");
+  await expect
+    .poll(() =>
+      state.requests.some((r) => {
+        const q = new URLSearchParams(r.query);
+        return (
+          q.get("start") === "2026-03-08T05:00:00.000Z" &&
+          q.get("end") === "2026-03-09T03:59:59.999Z"
+        );
+      }),
+    )
+    .toBeTruthy();
+  const count = state.requests.length;
+  await page.getByLabel("From date", { exact: true }).fill("2026-03-09");
+  await expect(page.getByRole("alert")).toContainText("on or after");
+  expect(state.requests.length).toBe(count);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByLabel("From date", { exact: true })).toHaveValue("");
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toBeVisible();
+});
+
+test("a delayed search cannot replace a newer result", async ({ page }) => {
+  await setup(page);
+  let release;
+  const paused = new Promise((resolve) => {
+    release = resolve;
+  });
+  let finish;
+  const finished = new Promise((resolve) => {
+    finish = resolve;
+  });
+  let slowStarted = false;
+  await page.route("**/api/events?**", async (route) => {
+    const slow =
+      new URL(route.request().url()).searchParams.get("q") === "Slow";
+    if (slow) {
+      slowStarted = true;
+      await paused;
+    }
+    try {
+      await route.fulfill({
+        json: {
+          items: [
+            { ...event, name: slow ? "Old response" : "Latest response" },
+          ],
+          total: 1,
+          offset: 0,
+          limit: 20,
+        },
+      });
+    } finally {
+      if (slow) finish();
+    }
+  });
+  await page.goto("/");
+  await page.getByLabel("Search events", { exact: true }).fill("Slow");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect.poll(() => slowStarted).toBeTruthy();
+  await page.getByLabel("Search events", { exact: true }).fill("Fast");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Latest response" }),
+  ).toBeVisible();
+  release();
+  await finished;
+  await expect(
+    page.getByRole("heading", { name: "Latest response" }),
+  ).toBeVisible();
+  await expect(page.getByText("Old response")).toHaveCount(0);
+});
+
+test("unknown provider metadata and unpriced sellers do not break discovery or promise tickets", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/events?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [{ ...event, timezone: "Unknown/Place", currency: "???" }],
+        total: 1,
+        offset: 0,
+        limit: 20,
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.locator(".event-card")).toContainText("UTC");
+  await expect(page.locator(".event-card")).toContainText("Price unavailable");
+  await page.route("**/api/events/1", (route) =>
+    route.fulfill({
+      json: {
+        ...event,
+        description: null,
+        venue: { name: "Hall", city: "Blacksburg" },
+        price_history: [],
+        sources: [
+          {
+            source: "unpriced",
+            external_id: "unknown",
+            available: true,
+            current_price: null,
+          },
+          {
+            source: "soldout",
+            external_id: "stopped",
+            available: false,
+            current_price: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/events/1");
+  await expect(
+    page.getByRole("list", { name: "Provider status" }),
+  ).toContainText("unpriced · Price unavailable");
+  await expect(
+    page.getByRole("list", { name: "Provider status" }),
+  ).toContainText("soldout · Not selling");
+  await expect(page.getByRole("link", { name: "Choose offer" })).toHaveCount(0);
+});
+
+test("blocked storage permits memory-only login and reload signs out", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new DOMException("Storage blocked");
+      },
+    }),
+  );
+  await setup(page);
+  await login(page, "/saved");
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Browser storage is unavailable" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+});
+
+test("unverified sessions hide account data and can retry restoration", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("seatfreak.accessToken", "test-access-token"),
+  );
+  await setup(page);
+  let unavailable = true;
+  await page.route("**/api/auth/me", (route) =>
+    unavailable ? route.abort("failed") : route.fulfill({ json: user }),
+  );
+  await page.goto("/saved");
+  await expect(
+    page.getByRole("button", { name: "Retry account connection" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  unavailable = false;
+  await page.getByRole("button", { name: "Retry account connection" }).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+});
+
+test("JWT expiry clears protected state and explains sign-in recovery", async ({
+  page,
+}) => {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  const token = `header.${Buffer.from(JSON.stringify({ exp: Math.floor(now / 1000) + 60 })).toString("base64url")}.signature`;
+  await page.addInitScript(
+    (token) => sessionStorage.setItem("seatfreak.accessToken", token),
+    token,
+  );
+  await setup(page);
+  await page.route("**/api/watchlist", (route) => route.fulfill({ json: [] }));
+  await page.goto("/saved");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await page.clock.fastForward(61000);
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Your session expired" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Retry account connection" }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+});
+
+test("invalid credentials can be submitted by keyboard without storing a token", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/auth/login", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { detail: "Invalid email or password" },
+    }),
+  );
+  await page.goto("/login");
+  await page.getByLabel("Email", { exact: true }).fill("demo@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("wrong-password");
+  await page.getByLabel("Password", { exact: true }).press("Enter");
+  await expect(page.getByRole("alert")).toContainText(
+    "Invalid email or password",
+  );
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
 });

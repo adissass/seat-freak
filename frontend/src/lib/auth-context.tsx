@@ -18,6 +18,7 @@ type Session = {
   notice: string;
 };
 type Auth = Session & {
+  canRetry: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   recheck: () => void;
@@ -43,12 +44,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return "Browser storage is unavailable. Refreshing this page will sign you out.";
     }
   };
-  const logout = useCallback(() => {
+  const clearSession = useCallback((reason = "") => {
     generation.current++;
     tokenRef.current = null;
-    const notice = persist(null);
+    const storageNotice = persist(null);
+    const notice = reason || storageNotice;
     setSession({ token: null, user: null, checking: false, notice });
   }, []);
+  const logout = useCallback(() => clearSession(), [clearSession]);
   useEffect(() => {
     if (dataMode !== "api") return;
     const controller = new AbortController();
@@ -75,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((error) => {
         if (generation.current !== current || controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) {
-          logout();
+          clearSession("Your session expired. Sign in again to continue.");
           return;
         }
         setSession({
@@ -87,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
       });
     return () => controller.abort();
-  }, [logout, retry]);
+  }, [clearSession, retry]);
   useEffect(() => {
     if (!session.token) return;
     try {
@@ -98,7 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       let timer: ReturnType<typeof setTimeout>;
       const checkExpiry = () => {
         const remaining = expiry * 1000 - Date.now();
-        if (remaining <= 0) logout();
+        if (remaining <= 0)
+          clearSession("Your session expired. Sign in again to continue.");
         else timer = setTimeout(checkExpiry, Math.min(remaining, 2147483647));
       };
       checkExpiry();
@@ -106,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* /auth/me and protected 401 responses remain authoritative. */
     }
-  }, [session.token, logout]);
+  }, [session.token, clearSession]);
   async function login(email: string, password: string) {
     const current = ++generation.current;
     tokenRef.current = null;
@@ -147,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         error instanceof ApiError &&
         error.status === 401
       )
-        logout();
+        clearSession("Your session expired. Sign in again to continue.");
       throw error;
     }
   }
@@ -155,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         ...session,
+        canRetry: !session.user && Boolean(tokenRef.current),
         login,
         logout,
         request,

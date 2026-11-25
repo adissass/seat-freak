@@ -60,7 +60,7 @@ API-mode routes:
 - `/saved`: persisted saved events and movies.
 - `/alerts`: persisted price alerts with pause, resume, reset, and delete actions.
 - `/checkout/events/:id?listing=...` and `/checkout/movies/:id?listing=...&day=...`:
-  authenticated simulated checkout.
+  legacy simulated selection checkout, retained for compatibility. Discovery no longer links into this flow; seat/GA booking belongs to #32.
 - `/orders` and `/orders/:id`: persisted orders, receipts, and eligible cancellations.
 
 Browsing is public. Protected actions return users to the intended page after
@@ -75,7 +75,7 @@ USD checkout uses integer cents for preview arithmetic and the server's persiste
 total for receipts. Other currencies remain visible but cannot be checked out.
 Unavailable sources cannot be selected; the backend still validates every order.
 
-Apply migrations through `0008` before using checkout. Each confirmation sends an
+Apply current migrations (`alembic upgrade head`) before using legacy checkout. Each confirmation sends an
 `Idempotency-Key`; the server returns the existing order for repeated matching
 submissions and rejects different details under an already successful key.
 
@@ -104,7 +104,7 @@ show a configuration error. Demo mode makes no backend/authentication requests.
 
 Saved items and the latest receipt live in React memory and reset on reload.
 The demo checkout does not take payment, reserve inventory, or save an order
-to the database. API mode saves simulated orders; neither mode issues tickets.
+to the database. API mode retains legacy simulated selection orders; neither frontend mode issues real admission tickets.
 
 ## Component boundaries
 
@@ -150,7 +150,7 @@ npm run test:e2e
 ```
 
 The runner starts isolated Vite servers on 4175 (demo) and 4176 (API) and includes
-26 desktop/mobile cases. API tests intercept HTTP responses, so they need no
+Desktop/mobile projects cover demo and API flows. API tests intercept HTTP responses, so they need no
 running backend and do not modify PostgreSQL. They cover movie discovery,
 server filters, login/registration, saved items, alerts, persisted receipts,
 cancellation, missing prices, expired credentials, failed/stale submissions,
@@ -158,6 +158,16 @@ double confirmation, and recovery after a committed order's response is lost.
 The original demo tests remain separate. Screenshot evidence is written to the
 ignored `frontend/test-results/` directory. These tests do not replace checking
 the running PostgreSQL-backed app using the setup above.
+
+Event date filters use America/New_York local-day bounds, including DST changes. Provider observations do not allocate local tickets; discovery keeps seat/GA checkout pending under #32. Existing legacy selection-order routes remain available for compatibility, separately from discovery.
+
+For a real browser/API smoke check, migrate and seed a **disposable** database, start FastAPI on port 8000, then run:
+
+```bash
+SEATFREAK_SMOKE_API=http://127.0.0.1:8000/api npx playwright test --project=api-smoke
+```
+
+This sends actual catalog, registration and login requests; it creates a synthetic account. Ordinary browser tests skip these two opt-in cases. CI's `frontend against the seeded API` job creates its own database and runs them. See [PR reconciliation](../docs/frontend-pr-reconciliation.md) for #55/#56 coverage and ticket boundaries.
 
 Backend idempotency and real concurrency tests (with the PostgreSQL database running):
 
