@@ -16,9 +16,9 @@ Find an event or movie screening, choose assigned seats or GA tickets, complete 
 
 ## Capabilities and Constraints
 
-The implemented backend supports event/movie discovery, source listings, accounts, watchlists, alerts and legacy selection orders. It does not yet allocate seats, hold inventory, persist payments or transfer owned tickets. The target uses generated local inventory and simulated payments; external seller links do not implement booking.
+The implemented backend supports event/movie discovery, source listings, accounts, watchlists, alerts and legacy selection orders. It also supports primary assigned-seat/GA holds, simulated booking/payment, owned tickets and cancellation using configured local inventory. Owned-ticket resale and booking administration remain follow-up work. External seller links do not implement local booking.
 
-Revision `0008` adds the booking schema and [typed handoff](docs/booking-api-contract.md), including screening-to-event links. Booking routes/services and UI remain follow-up work.
+Revision `0008` adds the booking schema and [typed handoff](docs/booking-api-contract.md), including screening-to-event links. Primary routes are mounted under `/api/booking`; the React booking UI remains pending.
 
 The React frontend supports an explicit API mode for events, movie catalogs and showtimes, seller comparison, authentication, persisted saved items, price alerts, and simulated orders/receipts. A separate demo mode retains fictional fixtures and session-only state. The HTML toolkit is retained as the original visual reference.
 
@@ -32,6 +32,6 @@ The repository contains API schemas, seed data, an HTML design reference, and a 
 
 ## Open Decisions
 
-The lifecycle defaults from #2 need explicit review when implementing #47. Assigned/GA selection, holds, simulated payments, owned tickets, resale and admin flows are milestone scope. Demo receipts and saved items reset on reload; no real payments or reservations occur.
+Primary booking uses the documented five-minute hold, quota and idempotency policies. React booking screens, resale and admin remain milestone scope. The independent React demo still resets receipts/saves on reload and makes no API requests; backend booking persists local simulated ownership, never real admission or charges.
 
 Legacy API checkout retains a purchase identity across refreshes and safely retries uncertain selection orders. Separate intentional purchases receive new keys. These orders do not allocate local tickets or implement the planned booking flow.

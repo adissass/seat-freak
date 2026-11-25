@@ -15,9 +15,9 @@ external booking-link behavior remains unchanged.
 The [planned OpenAPI artifact](booking-openapi.json) is generated from
 [`backend/schemas/booking.py`](../backend/schemas/booking.py) and
 [`backend/booking_contract.py`](../backend/booking_contract.py). It is a handoff,
-not the live application's `/api/openapi.json`: **no `/api/booking` or
-`/api/admin/booking` routes are mounted yet**. #47 implements booking, #48 resale
-and #49 administration. #46 supplies representative local booking data.
+not the live application's `/api/openapi.json`. Primary inventory, holds, orders, and owned tickets are mounted
+under `/api/booking`; resale and `/api/admin/booking` remain future work. #46 supplies
+representative local booking data.
 
 Regenerate the artifact from the repo root:
 
@@ -128,7 +128,7 @@ working data merely to exercise the migration test.
 Tests cover empty upgrade/down/up, populated legacy upgrade, guarded downgrade,
 invalid cross-table relationships, mode/capacity/publication checks, active
 hold/offer uniqueness, transfer provenance, contract validation and concurrent
-GA generation/holds. These prove schema properties, not a finished booking flow.
+GA generation/holds. These schema tests complement the primary booking service and API tests.
 
 ### Local validation snapshot
 
@@ -145,3 +145,18 @@ GA generation/holds. These prove schema properties, not a finished booking flow.
 - PostgreSQL 16 / Python 3.13 GitHub CI is not verified for this branch. The
   existing main CI timing issue #44 remains a separate investigation. No
   frontend code changed and browser tests were not rerun for this backend slice.
+
+## Primary booking implementation
+
+Holds expire five minutes after server time measured after lock acquisition. Quota counts
+sold owned tickets and unexpired holds; cancelled retained-owner tickets do not count.
+Confirmation checks a user-scoped idempotency key before validating hold state and stores
+failed payments as failed orders. Totals exceeding NUMERIC(10,2) are rejected.
+Cancellation preserves historical payment and ownership rows and does not restock.
+Resale-kind hold requests are explicitly rejected until resale transfer is implemented.
+
+Owned ticket history remains readable after event unconfiguration. If its timezone is
+missing or invalid, responses use UTC for the existing aware start instant; absent resale
+permission is reported as false. Readiness checks use current parent metadata snapshots;
+Venue, Theater and Showtime rows are not locked by booking mutations. Safe concurrent
+editing of these settings belongs to the administration work in #49.

@@ -133,11 +133,21 @@ reproduce the behavior before applying a fix.
 - SQL constraints and locked triggers protect structural/layout invariants;
   transaction lifecycle, safe admin edits and booking UI remain #47/#49/#32 work.
 
+## November 22, 2026 — Primary booking service (#47)
+
+- #45 merged in PR #52. Implemented the primary booking API against that schema:
+  assigned/GA holds, server expiry, atomic simulated confirmation, replay-safe
+  orders, owned tickets and cancellation without restocking.
+- #46 provides representative local booking seed data on a separate branch.
+  The service remains independently testable using its own minimal fixtures.
+- Confirmed resale transfer/admin routes remain unmounted; React still runs its
+  standalone fixture flow. Historical tickets remain readable if later event
+  configuration is removed.
+
 ## Next handoff
 
-- Review #45's booking schema/contract and confirm proposed lifecycle defaults
-  for #47. Once #45 merges, start #46 seed and #47 service in parallel, then
-  #32's UI slice; finish #48 resale, #49 admin and #50 submission acceptance.
+- Review/merge #46 seed and #47 service, then connect #32's booking UI alongside
+  #27/#28 discovery/auth. Finish #48 resale, #49 admin and #50 submission acceptance.
 - Coordinate #27/#28 and movie discovery; their catalog/auth work need not wait
   for the booking engine where the tickets define independent scope.
 - Investigate failed current-main backend CI before the next implementation merge.
