@@ -80,6 +80,7 @@ export function EventTile({ event }: { event: EventSummary }) {
           )}
         </div>
         <Button
+          role="link"
           nativeButton={false}
           render={<Link to={`/events/${event.id}`} />}
         >
@@ -107,6 +108,7 @@ export function MovieTile({ movie }: { movie: Movie }) {
         {movie.genres.map((g) => g.name).join(" · ") || "Genre unavailable"}
       </p>
       <Button
+        role="link"
         className="movie-details-link"
         nativeButton={false}
         render={<Link to={`/movies/${movie.id}`} />}
