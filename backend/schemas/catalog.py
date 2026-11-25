@@ -58,6 +58,7 @@ class EventSourceOut(BaseModel):
     external_id: str
     url: str | None
     sale_status: str
+    available: bool
     fetched_at: datetime
     current_price: PriceOut | None
 
@@ -137,6 +138,7 @@ class TheaterOut(ORM):
 class ShowtimeOut(BaseModel):
     timezone: str
     showtime_id: int
+    booking_event_id: int | None = None
     movie_id: int
     movie_title: str
     starts_at: datetime

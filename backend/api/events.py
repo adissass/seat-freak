@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from backend.api.deps import DB
 from backend.models import Event, EventPerformer, TicketListing
+from backend.models.events import UNAVAILABLE_SALE_STATUSES
 from backend.schemas.catalog import EventDetail, EventSourceOut, EventSummary, PerformerOut, PricePoint, VenueOut
 from backend.schemas.common import MAX_OFFSET, CleanStr, Page, PathId
 from backend.services.queries import current_prices_for_event, search_events
@@ -52,7 +53,8 @@ def get_event(event_id: PathId, db: DB) -> EventDetail:
     )
     if event is None:
         raise HTTPException(404, "Event not found")
-    current = {p.source: p for p in current_prices_for_event(db, event_id)}
+    current = {p.source: p for p in current_prices_for_event(db, event_id, available_only=False)}
+    selling = {s.source_code for s in event.sources if s.sale_status not in UNAVAILABLE_SALE_STATUSES}
     history = db.scalars(
         select(TicketListing)
         .where(TicketListing.event_id == event_id)
@@ -72,6 +74,7 @@ def get_event(event_id: PathId, db: DB) -> EventDetail:
         ],
         sources=[
             EventSourceOut(source=s.source_code, external_id=s.external_id, url=s.url, sale_status=s.sale_status,
+                           available=s.source_code in selling,
                            fetched_at=s.fetched_at, current_price=current.get(s.source_code))
             for s in event.sources
         ],

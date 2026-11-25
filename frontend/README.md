@@ -1,7 +1,7 @@
 # Seat Freak frontend
 
-React + TypeScript + Vite. The Record Store Index UI currently uses local,
-fictional fixtures and makes no backend requests.
+React + TypeScript + Vite, with the existing Record Store Index design.
+Two explicit data modes keep backend data separate from fictional fixtures.
 
 From the repository root:
 
@@ -9,9 +9,91 @@ From the repository root:
 npm --prefix frontend ci
 npm --prefix frontend run dev
 npm --prefix frontend run build
+npm --prefix frontend test
 ```
 
-## Try the slice
+## Connect to PostgreSQL through the API
+
+Configure the repository-root `.env` using the root README. Vite reads it through
+`envDir: ".."`. Do not expose database credentials, provider tokens, or the JWT
+secret through a `VITE_` variable.
+
+```env
+VITE_DATA_MODE=api
+VITE_API_BASE_URL=http://127.0.0.1:8000/api
+```
+
+With Python 3.12+ and Docker installed, run from the repository root:
+
+```bash
+python3.12 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+docker compose up -d db
+backend/.venv/bin/alembic upgrade head
+backend/.venv/bin/python -m backend.cli seed
+backend/.venv/bin/uvicorn backend.main:app --reload
+```
+
+Seeding is only needed for a new database; it refuses to run if users exist.
+Do not use `--reset` on data you want to retain. The shared database is
+`seatfreak` on localhost:5433. It already imports the 20 movies from Nate's
+snapshot. The earlier standalone `movie_demo` database on port 55432 is separate.
+
+In a second terminal:
+
+```bash
+npm --prefix frontend ci --include=dev
+npm --prefix frontend run dev
+```
+
+Open http://localhost:5173. Vite uses a strict port because the backend CORS
+configuration allows localhost/127.0.0.1 on port 5173. Stop another process on
+that port rather than silently switching to an origin the backend rejects.
+
+API-mode routes:
+
+- `/`: server-filtered, paginated event browsing.
+- `/events/:id`: event details, stored price history, and seller offers.
+- `/movies`: movie browsing and title/genre search.
+- `/movies/:id`: details and showtimes filtered by ZIP, day, and radius.
+- `/login` and `/register`: account access; registration requires a separate login.
+- `/saved`: persisted saved events and movies.
+- `/alerts`: persisted price alerts with pause, resume, reset, and delete actions.
+- `/checkout/events/:id?listing=...` and `/checkout/movies/:id?listing=...&day=...`:
+  authenticated simulated checkout.
+- `/orders` and `/orders/:id`: persisted orders, receipts, and eligible cancellations.
+
+Browsing is public. Protected actions return users to the intended page after
+login. Tokens use `sessionStorage` and are validated with `/auth/me` on reload;
+if storage is unavailable, login works in memory with an explanatory message.
+Sign-out/401/expiry clears account state. Logged-out users never see cached orders
+or saved items from the previous account. Logout does not revoke a server token.
+
+API failures show recovery states and never switch silently to demo fixtures.
+Missing runtimes/prices remain unknown. Prices labeled `seed` are illustrative.
+USD checkout uses integer cents for preview arithmetic and the server's persisted
+total for receipts. Other currencies remain visible but cannot be checked out.
+Unavailable sources cannot be selected; the backend still validates every order.
+
+Apply migrations through `0008` before using checkout. Each confirmation sends an
+`Idempotency-Key`; the server returns the existing order for repeated matching
+submissions and rejects different details under an already successful key.
+
+Before sending, checkout saves the key, authenticated user ID, listing ID, and
+quantity in the current URL (`order_key`, `order_user`, `order_listing`, and
+`order_quantity`). These are non-secret request identifiers, not credentials.
+This survives refresh/back without depending on browser storage. Bearer tokens
+never appear in URLs. A restored attempt does not send a POST automatically:
+choose **Retry same order** to recover its receipt. Recovery also works after
+the original offer becomes unavailable or the order is cancelled. Definitive
+404/409 errors require returning to comparison. An explicit **Start another
+order** action clears the previous identity before a separate purchase.
+
+## Standalone demo mode
+
+Set `VITE_DATA_MODE=demo` and restart Vite to use the original fixture-based slice.
+An unset mode also defaults to demo. Invalid modes or missing API configuration
+show a configuration error. Demo mode makes no backend/authentication requests.
 
 - `/`: search, filter, and sort the demo lineup.
 - `/events/hollow-pines`: compare sellers and save an event.
@@ -42,7 +124,8 @@ Limitations of the fixtures:
 - **Confirm the contract with the backend owner:** in particular, unknown ZIPs return 422 from the API rather than an empty result, and a showtime with no estimate comes back as `price: null`, which the fixtures already model.
 
 Saved items and the latest receipt live in React memory and reset on reload.
-The checkout does not take payment, reserve inventory, or save a real order.
+The demo checkout does not take payment, reserve inventory, or save an order
+to the database. API mode saves simulated orders; neither mode issues tickets.
 
 ## Component boundaries
 
@@ -54,6 +137,10 @@ The checkout does not take payment, reserve inventory, or save a real order.
 | `src/pages/`               | Screen composition and route-specific state                               |
 | `src/data/events.ts`       | Typed demo fixtures and shared date/money formatting                      |
 | `src/lib/demo-context.tsx` | Session-only saved items and simulated receipt                            |
+| `src/lib/api.ts`           | Typed API client, configuration, safe IDs, date/currency helpers          |
+| `src/lib/auth-context.tsx` | Login restoration, bearer tokens, account generation guards               |
+| `src/lib/use-resource.ts`  | Abortable resource loading and stale-response protection                  |
+| `src/pages/api-*.tsx`      | API-backed catalogs, account features, checkout, and receipts             |
 | `src/style.css`            | Brand tokens, bundled fonts, responsive product layouts                   |
 
 The shadcn controls are source files in this repo. Use their variants instead of
@@ -63,9 +150,16 @@ the component gallery uses the same components as the browsing flow.
 The proposed integration decisions and endpoint examples are in
 [the frontend API contract](../docs/frontend-api-contract.md).
 
-Backend integration is deliberately pending. When the contract is stable,
-replace the fixture reads with an API layer that maps responses to the UI
-types; confirm pricing, authentication, availability, and order behavior then.
+The official unmodified TMDB logo in `src/assets/tmdb-logo.svg` comes from
+[TMDB's approved assets](https://www.themoviedb.org/about/logos-attribution).
+The API footer's Credits section includes the required attribution notice.
+
+## Client tests
+
+`npm --prefix frontend test` runs 18 server-free tests against the real API client and checkout identity helpers:
+configuration isolation, HTTP errors, 204 responses, auth headers, safe IDs,
+price/date handling, redirect validation, durable recovery identity, and matching
+keys/bodies on explicit retries. It does not make network requests.
 
 ## Browser smoke tests
 
@@ -76,10 +170,25 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Tests cover the demo checkout total, seller selection, saved events, search,
-filters, invalid routes, and keyboard tabs at desktop and mobile sizes.
-The test runner starts a local Vite server on port 4175. Screenshot evidence
-is written to the ignored `frontend/test-results/` directory.
+The runner starts isolated Vite servers on 4175 (demo) and 4176 (API) and includes
+26 desktop/mobile cases. API tests intercept HTTP responses, so they need no
+running backend and do not modify PostgreSQL. They cover movie discovery,
+server filters, login/registration, saved items, alerts, persisted receipts,
+cancellation, missing prices, expired credentials, failed/stale submissions,
+double confirmation, and recovery after a committed order's response is lost.
+The original demo tests remain separate. Screenshot evidence is written to the
+ignored `frontend/test-results/` directory. These tests do not replace checking
+the running PostgreSQL-backed app using the setup above.
+
+Backend idempotency and real concurrency tests (with the PostgreSQL database running):
+
+```bash
+backend/.venv/bin/python -m pytest --no-cov backend/tests/api/test_order_idempotency.py
+backend/.venv/bin/python -m pytest --no-cov backend/tests/stress/test_concurrency.py -k 'retries_share or key_reuse or different_keys'
+```
+
+The existing test harness recreates its dedicated test database. Use the
+configured test database, never an application database containing data you need.
 
 For static hosting, configure a fallback to `index.html` so direct route links
 work; Vite's development and preview servers already provide this behavior.

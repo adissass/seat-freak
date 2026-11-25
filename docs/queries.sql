@@ -1,28 +1,33 @@
 -- Seat Freak: showcase queries
 -- Run against a seeded database:  psql "$DATABASE_URL_PSQL" -f docs/queries.sql
 -- current_listings is a view holding the latest snapshot per (event or showtime, source).
+-- available_listings narrows it to sellers still selling (see docs/schema.md, "Seller availability").
+-- Actionable queries (what can be bought or alerted on now) read available_listings;
+-- historical queries read ticket_listings or current_listings and include sellers that stopped selling.
 
 
--- 1. Cheapest upcoming event in each top-level category over the next 7 days.
+-- 1. Cheapest upcoming event in each top-level category over the next 7 days. (actionable)
 WITH event_prices AS (
     SELECT e.id, e.name, e.starts_at, v.city,
            COALESCE(parent.name, c.name) AS category,
-           MIN(cl.min_price) AS cheapest
+           best.cheapest
     FROM events e
     JOIN venues v ON v.id = e.venue_id
     JOIN categories c ON c.id = e.category_id
     LEFT JOIN categories parent ON parent.id = c.parent_id
-    JOIN current_listings cl ON cl.event_id = e.id
+    CROSS JOIN LATERAL (
+        SELECT MIN(cl.min_price) AS cheapest FROM available_listings cl WHERE cl.event_id = e.id
+    ) best
     WHERE e.starts_at BETWEEN now() AND now() + interval '7 days'
       AND e.status <> 'cancelled'
-    GROUP BY e.id, e.name, e.starts_at, v.city, parent.name, c.name
+      AND best.cheapest IS NOT NULL
 )
 SELECT DISTINCT ON (category) category, name, city, starts_at, cheapest
 FROM event_prices
 ORDER BY category, cheapest, starts_at;
 
 
--- 2. Biggest price drops: first vs. latest snapshot per event and source.
+-- 2. Biggest price drops: first vs. latest snapshot per event and source. (historical)
 SELECT e.name, h.source_code, h.first_price, h.latest_price,
        h.first_price - h.latest_price AS dropped_by,
        ROUND(100.0 * (h.first_price - h.latest_price) / h.first_price, 1) AS pct_drop,
@@ -43,7 +48,7 @@ ORDER BY pct_drop DESC
 LIMIT 10;
 
 
--- 3. Daily price trend for one event (lowest price seen each day, with day-over-day change).
+-- 3. Daily price trend for one event (lowest price seen each day, with day-over-day change). (historical)
 SELECT day, low, low - LAG(low) OVER (ORDER BY day) AS change
 FROM (
     SELECT date_trunc('day', fetched_at)::date AS day, MIN(min_price) AS low
@@ -67,7 +72,8 @@ ORDER BY saves DESC, e.starts_at
 LIMIT 10;
 
 
--- 5. Side-by-side current price per source for events listed by more than one source.
+-- 5. Side-by-side latest stored price per source for events listed by more than one source.
+--    (historical: includes sellers that stopped selling; query 1 shows actionable prices)
 SELECT e.name,
        MIN(cl.min_price) FILTER (WHERE cl.source_code = 'ticketmaster') AS ticketmaster,
        MIN(cl.min_price) FILTER (WHERE cl.source_code = 'seatgeek')     AS seatgeek,
@@ -90,7 +96,7 @@ GROUP BY e.id, v.name
 HAVING COUNT(*) > 1;
 
 
--- 7. Cheapest showtime per movie in the next 7 days, nearest theater to downtown Blacksburg
+-- 7. (actionable) Cheapest showtime per movie in the next 7 days, nearest theater to downtown Blacksburg
 --    breaking price ties, then the soonest start.
 WITH origin AS (SELECT radians(37.2296) AS lat, radians(-80.4139) AS lon),
 options AS (
@@ -102,7 +108,7 @@ options AS (
     FROM showtimes s
     JOIN movies m ON m.id = s.movie_id
     JOIN theaters t ON t.id = s.theater_id
-    JOIN current_listings cl ON cl.showtime_id = s.id
+    JOIN available_listings cl ON cl.showtime_id = s.id
     CROSS JOIN origin o
     WHERE s.starts_at BETWEEN now() AND now() + interval '7 days'
 )
@@ -111,7 +117,7 @@ FROM options
 ORDER BY title, min_price, miles, starts_at;
 
 
--- 8. Seed movie pricing grid: average estimated price by theater and format, matinee vs. evening.
+-- 8. Seed movie pricing grid: average estimated price by theater and format, matinee vs. evening. (historical)
 SELECT t.name AS theater, s.format,
        ROUND(AVG(cl.min_price) FILTER (WHERE (s.starts_at AT TIME ZONE 'America/New_York')::time < '16:00'), 2) AS matinee,
        ROUND(AVG(cl.min_price) FILTER (WHERE (s.starts_at AT TIME ZONE 'America/New_York')::time >= '16:00'), 2) AS evening
@@ -133,7 +139,7 @@ GROUP BY u.id
 ORDER BY total_spent DESC;
 
 
--- 10. Active alerts that have not fired yet, and how far the current best price is from the target.
+-- 10. Active alerts that have not fired yet, and how far the best available price is from the target. (actionable)
 SELECT u.display_name, COALESCE(e.name, m.title) AS item, pa.target_price,
        best.price AS current_best, best.price - pa.target_price AS gap
 FROM price_alerts pa
@@ -142,7 +148,7 @@ LEFT JOIN events e ON e.id = pa.event_id
 LEFT JOIN movies m ON m.id = pa.movie_id
 CROSS JOIN LATERAL (
     SELECT MIN(cl.min_price) AS price
-    FROM current_listings cl
+    FROM available_listings cl
     LEFT JOIN showtimes s ON s.id = cl.showtime_id
     WHERE cl.event_id = pa.event_id
        OR (s.movie_id = pa.movie_id AND s.starts_at > now())

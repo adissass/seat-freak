@@ -234,9 +234,7 @@ class TestOrders:
         assert client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": 1}).status_code == 201
 
     def test_time_tba_event_today_can_be_ordered_and_alerted(self, client, db, headers, catalog, now):
-        midnight = now.replace(hour=0, minute=0, second=0)
-        tba = factories.event(db, "Hokies vs Cavaliers", catalog["moss"], midnight)
-        tba.time_tba = True
+        tba = factories.tba_event_today(db, "Hokies vs Cavaliers", catalog["moss"], now)
         listing = factories.listing(db, tba, "seed", "20.00")
         assert client.post("/api/orders", headers=headers, json={"listing_id": listing.id, "quantity": 1}).status_code == 201
         alert = client.post("/api/alerts", headers=headers, json={"event_id": tba.id, "target_price": 25}).json()

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api import admin, alerts, auth, cheapest, events, movies, orders, watchlist
+from backend.api import admin, alerts, auth, booking, cheapest, events, movies, orders, watchlist
 from backend.config import checked_jwt_secret, get_settings
 
 
@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    for module in (auth, events, movies, cheapest, watchlist, alerts, orders, admin):
+    for module in (auth, events, movies, cheapest, watchlist, alerts, orders, booking, admin):
         api.include_router(module.router)
     app.include_router(api)
     return app

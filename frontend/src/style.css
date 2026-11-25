@@ -203,6 +203,281 @@ html {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.api-header {
+  grid-template-columns: auto 1fr auto;
+}
+.api-header .main-nav {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}
+.account-navigation,
+.inline-action,
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.account-navigation {
+  justify-content: end;
+}
+.account-navigation > span {
+  max-width: 18ch;
+  overflow-wrap: anywhere;
+}
+.api-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+.api-search label,
+.account-form label,
+.checkout-quantity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 16px;
+}
+.api-search label {
+  flex: 1 1 150px;
+}
+.api-search label:first-child {
+  flex-basis: 220px;
+}
+.api-search input,
+.api-search select,
+.account-form input,
+.alert-form input,
+.checkout-quantity select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  font: inherit;
+}
+.connection-state,
+.connection-notice {
+  padding-block: 24px;
+}
+.connection-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.catalog-artwork {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius);
+}
+.catalog-artwork .poster-title {
+  font-size: clamp(30px, 3vw, 48px);
+}
+.movie-artwork {
+  aspect-ratio: 2 / 3;
+}
+.movie-details-link {
+  margin-top: 16px;
+}
+.event-card,
+.movie-detail-layout > *,
+.offer-row > *,
+.showtime-row > *,
+.account-row > * {
+  min-width: 0;
+}
+.event-card h3,
+.event-page-heading h1,
+.account-row h2 {
+  overflow-wrap: anywhere;
+}
+.event-card-actions .price {
+  font-size: 20px;
+  white-space: normal;
+}
+.pagination {
+  justify-content: center;
+  margin-top: 40px;
+}
+.offer-row,
+.showtime-row,
+.account-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding-block: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.offer-row .price {
+  font-size: 23px;
+}
+.offer-action {
+  display: flex;
+  align-items: end;
+  flex-direction: column;
+  gap: 12px;
+}
+.showtime-row .offer-row {
+  border: 0;
+  padding: 0;
+  flex: 1;
+  max-width: 550px;
+}
+.showtime-row h3,
+.account-row h2 {
+  font-size: 30px;
+}
+.alert-form {
+  margin-top: 32px;
+}
+.alert-form > label {
+  display: block;
+  margin-bottom: 12px;
+}
+.alert-form input {
+  max-width: 180px;
+}
+.alert-form > p {
+  margin-top: 12px;
+}
+.account-form {
+  max-width: 500px;
+  margin-inline: auto;
+}
+.account-form h1 {
+  font-size: 56px;
+}
+.account-form > p {
+  margin-block: 16px 32px;
+}
+.account-form form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.account-form a,
+.alert-form a,
+.form-error a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.form-error {
+  color: var(--destructive);
+  margin-block: 16px;
+}
+.movie-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) 1fr;
+  align-items: start;
+  gap: 40px;
+}
+.movie-detail-layout p {
+  max-width: 65ch;
+}
+.movie-genres {
+  margin-top: 16px;
+  color: var(--muted-foreground);
+}
+.showtimes-section,
+.price-history {
+  margin-top: 56px;
+}
+.showtimes-section h2,
+.price-history h2 {
+  font-size: 40px;
+  margin-bottom: 24px;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.price-history table {
+  width: 100%;
+  text-align: left;
+}
+.price-history th,
+.price-history td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.checkout-quantity {
+  max-width: 180px;
+  margin-top: 24px;
+}
+.tmdb-credit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding-block: 0 24px;
+  font-size: 13px;
+  color: #c4cbc5;
+}
+.tmdb-credit img {
+  width: 140px;
+  height: auto;
+}
+@media (max-width: 900px) {
+  .api-header {
+    grid-template-columns: auto 1fr;
+    gap: 16px;
+    padding-block: 18px;
+  }
+  .api-header .main-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: start;
+  }
+  .api-header .account-navigation {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .offer-row,
+  .showtime-row,
+  .account-row {
+    flex-wrap: wrap;
+  }
+  .offer-action {
+    align-items: start;
+  }
+  .showtime-row .offer-row {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+@media (max-width: 600px) {
+  .movie-detail-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .movie-detail-layout > .catalog-artwork {
+    max-width: 280px;
+  }
+  .api-search > label {
+    flex-basis: 100%;
+  }
+  .account-navigation > span {
+    display: none;
+  }
+  .api-header .main-nav {
+    gap: 8px 18px;
+  }
+  .event-page-heading {
+    flex-wrap: wrap;
+  }
+  .price-history td,
+  .price-history th {
+    padding: 10px 6px;
+  }
+}
 .home-hero {
   background: var(--primary);
   color: var(--primary-foreground);
