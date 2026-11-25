@@ -298,6 +298,7 @@ test("login, movie watchlist, alerts, persisted receipt and cancellation", async
   await expect(
     page.getByText("Price alert saved.", { exact: false }),
   ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   await page.getByRole("link", { name: "Choose offer", exact: true }).click();
   await page.getByLabel("Ticket quantity").selectOption("3");
   await expect(page.locator(".summary-total")).toContainText("$37.50 USD");

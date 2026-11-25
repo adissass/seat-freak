@@ -44,6 +44,7 @@ export function LoginPage({ register = false }: { register?: boolean }) {
             description="Sign in with the email and password you just chose."
             action={
               <Button
+                role="link"
                 nativeButton={false}
                 render={
                   <Link
@@ -173,7 +174,7 @@ export function SavedPage() {
           title="Nothing saved. Yet."
           description="Open an event or movie and choose Save."
           action={
-            <Button nativeButton={false} render={<Link to="/movies" />}>
+            <Button role="link" nativeButton={false} render={<Link to="/movies" />}>
               Browse movies
             </Button>
           }
@@ -261,6 +262,7 @@ function OrdersContent() {
           </div>
           <div className="inline-action">
             <Button
+              role="link"
               variant="outline"
               nativeButton={false}
               render={<Link to={`/orders/${id(order.id)}`} />}
