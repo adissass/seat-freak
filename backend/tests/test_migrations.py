@@ -1,13 +1,35 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from io import StringIO
+from itertools import combinations
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from backend.config import ROOT, get_settings
+from backend.models import Event, EventSource
+from backend.models.events import SALE_STATUSES
+from backend.tests import factories
+
+
+def test_offline_migrations_include_catalog_and_checkout_schema():
+    output = StringIO()
+    config = Config(str(ROOT / "alembic.ini"), output_buffer=output)
+    command.upgrade(config, "head", sql=True)
+    sql = output.getvalue()
+    assert "CREATE TABLE events" in sql
+    assert "CREATE TABLE venues" in sql
+    assert "INSERT INTO sources" in sql
+    assert "uq_orders_user_id_idempotency_key" in sql
+    assert "'0008'" in sql
+    assert "CREATE TABLE booking_orders" in sql
+
 
 LEGACY_ROWS = """
 INSERT INTO users (email, password_hash, display_name) VALUES ('old@example.com', 'x', 'Old');
@@ -59,6 +81,39 @@ def test_every_migration_downgrades_and_upgrades_again(scratch_database):
     command.upgrade(config, "head")
 
 
+def test_availability_rewrite_preserves_every_seller_status_combination(scratch_database):
+    config, engine = scratch_database
+    command.upgrade(config, "0008")
+    now = datetime.now(UTC)
+    with Session(engine) as db:
+        venue = factories.venue(db, "Availability Venue", "Blacksburg", "24060", None, None)
+        for size in range(len(SALE_STATUSES) + 1):
+            for statuses in combinations(SALE_STATUSES, size):
+                event = Event(name=str(statuses), venue_id=venue.id, starts_at=now + timedelta(days=1))
+                db.add(event)
+                db.flush()
+                factories.listing(db, event, "seed", "5", now - timedelta(days=1))
+                factories.listing(db, event, "seed", "20", now)
+                factories.listing(db, event, "seed", "30", now)
+                db.add_all(EventSource(event_id=event.id, source_code="seed", external_id=f"{event.id}-{status}",
+                                       sale_status=status) for status in statuses)
+        movie = factories.movie(db, "Availability Movie")
+        theater = factories.theater(db, "availability", "Availability Cinema", "Blacksburg", "24060", 37.2, -80.4)
+        factories.showtime(db, theater, movie, now + timedelta(days=1), "10")
+        db.commit()
+
+    def listings():
+        with engine.connect() as conn:
+            return conn.execute(text("SELECT * FROM available_listings ORDER BY id")).all()
+
+    before = listings()
+    assert len(before) == 26  # 32 combinations minus seven all-unavailable subsets, plus one showtime.
+    command.upgrade(config, "head")
+    assert listings() == before
+    command.downgrade(config, "0008")
+    assert listings() == before
+
+
 def test_booking_upgrade_preserves_legacy_data_and_refuses_destructive_downgrade(scratch_database):
     config, engine = scratch_database
     command.upgrade(config, "0007")
@@ -84,3 +139,21 @@ def test_booking_upgrade_preserves_legacy_data_and_refuses_destructive_downgrade
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM orders")) == 2
     command.upgrade(config, "0008")
+
+
+def test_local_0006_order_keys_upgrade_without_losing_orders(scratch_database):
+    config, engine = scratch_database
+    command.upgrade(config, "0005")
+    with engine.begin() as conn:
+        conn.execute(text(LEGACY_ROWS))
+        conn.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(128)"))
+        conn.execute(text("ALTER TABLE orders ADD CONSTRAINT uq_orders_user_id_idempotency_key UNIQUE (user_id, idempotency_key)"))
+        conn.execute(text("UPDATE orders SET idempotency_key = 'local-checkout' WHERE quantity = 1"))
+    command.stamp(config, "0006")
+    command.upgrade(config, "head")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == ScriptDirectory.from_config(config).get_current_head()
+        assert conn.execute(text("SELECT quantity, idempotency_key FROM orders ORDER BY id")).all() == [
+            (1, "local-checkout"), (2, None),
+        ]
+        assert conn.scalar(text("SELECT count(*) FROM available_listings")) == 0
