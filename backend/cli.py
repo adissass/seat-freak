@@ -43,7 +43,9 @@ def cmd_export_schema(args: argparse.Namespace) -> None:
     reference = subprocess.run(command + flags + ["--data-only", "--inserts", "--table=sources"],
                                check=True, capture_output=True, text=True).stdout
     reference_rows = [line for line in reference.splitlines() if line.startswith("INSERT")]
-    lines = [line for line in schema.splitlines() if not line.startswith(("\\restrict", "\\unrestrict", "-- Dumped"))]
+    # PG17's session setting is not understood by the project's PostgreSQL 16.
+    lines = [line for line in schema.splitlines()
+             if not line.startswith(("\\restrict", "\\unrestrict", "-- Dumped", "SET transaction_timeout ="))]
     lines += ["", "--", "-- Reference data", "--", "", *reference_rows]
     out = Path(args.output)
     out.write_text("\n".join(lines) + "\n")

@@ -8,17 +8,19 @@ web
 
 ## Users
 
-People comparing ticket prices for live events and movies. The audience is not restricted to students or Blacksburg.
+People discovering and booking tickets for live events and movies. The audience is not restricted to students or Blacksburg.
 
 ## Product Purpose
 
-Find an event, compare ticket prices, and complete a simulated checkout.
+Find an event or movie screening, choose assigned seats or GA tickets, complete a simulated booking, and manage owned tickets/resale. See [PRD.md](PRD.md) and the [booking plan](docs/dbms/booking-implementation-plan.md) for scope and implementation stages.
 
 ## Capabilities and Constraints
 
-The backend supports event and movie discovery, listings from multiple sources, accounts, watchlists, price alerts, and simulated orders. Real purchases link to sellers; the app does not process real payments.
+The implemented backend supports event/movie discovery, source listings, accounts, watchlists, alerts and legacy selection orders. It also supports primary assigned-seat/GA holds, simulated booking/payment, owned tickets and cancellation using configured local inventory. Owned-ticket resale and booking administration remain follow-up work. External seller links do not implement local booking.
 
-The React frontend currently runs independently on fictional fixtures. It supports discovery, seller comparison, session-only saved events, and simulated checkout. It makes no backend requests. The HTML toolkit is retained as the original visual reference.
+Revision `0008` adds the booking schema and [typed handoff](docs/booking-api-contract.md), including screening-to-event links. Primary routes are mounted under `/api/booking`; the React booking UI remains pending.
+
+The React frontend supports an explicit API mode for events, movie catalogs and showtimes, seller comparison, authentication, persisted saved items, price alerts, and simulated orders/receipts. A separate demo mode retains fictional fixtures and session-only state. The HTML toolkit is retained as the original visual reference.
 
 ## Brand Commitments
 
@@ -30,4 +32,6 @@ The repository contains API schemas, seed data, an HTML design reference, and a 
 
 ## Open Decisions
 
-The backend contract and integration, authentication, live availability, and final feature priorities remain open. Demo receipts and saved items reset on reload; no real payments or reservations occur.
+Primary booking uses the documented five-minute hold, quota and idempotency policies. React booking screens, resale and admin remain milestone scope. The independent React demo still resets receipts/saves on reload and makes no API requests; backend booking persists local simulated ownership, never real admission or charges.
+
+Legacy API checkout retains a purchase identity across refreshes and safely retries uncertain selection orders. Separate intentional purchases receive new keys. These orders do not allocate local tickets or implement the planned booking flow.

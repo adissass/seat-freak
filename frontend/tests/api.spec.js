@@ -1,0 +1,518 @@
+import { test, expect } from "@playwright/test";
+
+const starts = new Date(Date.now() + 3 * 86400000).toISOString();
+const recorded = new Date().toISOString();
+const price = {
+  listing_id: 21,
+  source: "seed",
+  min_price: 12.5,
+  max_price: null,
+  currency: "USD",
+  url: null,
+  fetched_at: recorded,
+};
+const event = {
+  id: 1,
+  name: "Database Concert",
+  starts_at: starts,
+  timezone: "America/New_York",
+  time_tba: false,
+  status: "scheduled",
+  category: "Rock",
+  parent_category: "Music",
+  venue_name: "Database Hall",
+  city: "Blacksburg",
+  state: "VA",
+  image_url: null,
+  cheapest_price: 12.5,
+  currency: "USD",
+  cheapest_source: "seed",
+};
+const movie = {
+  id: 2,
+  title: "Database Movie",
+  release_date: "2026-11-01",
+  poster_url: null,
+  genres: [{ id: 1, name: "Drama" }],
+  vote_average: 7.5,
+};
+const show = {
+  showtime_id: 3,
+  booking_event_id: null,
+  movie_id: 2,
+  movie_title: movie.title,
+  starts_at: starts,
+  timezone: "America/New_York",
+  format: "standard",
+  theater: { id: 4, name: "Database Cinema", city: "Blacksburg", state: "VA" },
+  distance_miles: null,
+  price,
+  booking_url: null,
+};
+const user = { id: 1, display_name: "Demo User", email: "demo@example.com" };
+
+async function setup(page) {
+  const state = {
+    saved: [],
+    orders: [],
+    alerts: [],
+    orderPosts: 0,
+    requests: [],
+    conflict: false,
+    failOrder: false,
+    dropOrderResponse: false,
+    orderKeys: [],
+    idempotency: new Map(),
+    user,
+  };
+  await page.route("http://127.0.0.1:8000/api/**", async (route) => {
+    const request = route.request(),
+      url = new URL(request.url()),
+      path = url.pathname.slice(4),
+      method = request.method();
+    state.requests.push({
+      path,
+      method,
+      query: url.search,
+      authorization: request.headers().authorization,
+    });
+    const reply = (json, status = 200) => route.fulfill({ status, json });
+    if (path === "/auth/login")
+      return reply({ access_token: "test-access-token", token_type: "bearer" });
+    if (path === "/auth/register") return reply(user, 201);
+    if (path === "/auth/me") return reply(state.user);
+    if (path === "/events")
+      return reply({ items: [event], total: 1, offset: 0, limit: 20 });
+    if (path === "/events/1")
+      return reply({
+        ...event,
+        description: "An event loaded through the API.",
+        venue: { name: event.venue_name, city: event.city },
+        sources: [
+          { source: "seed", sale_status: "unknown",
+            available: true, current_price: price },
+        ],
+        price_history: [
+          {
+            source: "seed",
+            min_price: 12.5,
+            currency: "USD",
+            fetched_at: recorded,
+          },
+        ],
+      });
+    if (path === "/cheapest/events/1")
+      return reply({
+        event_id: 1,
+        event_name: event.name,
+        cheapest: price,
+        by_source: [price],
+      });
+    if (path === "/movies")
+      return reply({ items: [movie], total: 1, offset: 0, limit: 20 });
+    if (path === "/movies/2")
+      return reply({
+        ...movie,
+        overview: "A movie from the database.",
+        runtime_minutes: null,
+      });
+    if (path === "/movies/2/showtimes") return reply([show]);
+    if (
+      ["/watchlist", "/orders", "/alerts"].some((prefix) =>
+        path.startsWith(prefix),
+      )
+    ) {
+      if (request.headers().authorization !== "Bearer test-access-token")
+        return reply({ detail: "Not authenticated" }, 401);
+    }
+    if (path === "/watchlist" && method === "GET") return reply(state.saved);
+    if (path === "/watchlist" && method === "POST") {
+      const body = request.postDataJSON();
+      const item = {
+        id: 5,
+        item_type: body.movie_id ? "movie" : "event",
+        movie: body.movie_id ? movie : null,
+        event: body.event_id ? event : null,
+      };
+      state.saved.push(item);
+      return reply(item, 201);
+    }
+    if (path === "/watchlist/5" && method === "DELETE") {
+      state.saved = [];
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/orders" && method === "GET") return reply(state.orders);
+    if (path === "/orders" && method === "POST") {
+      state.orderPosts++;
+      const key = request.headers()["idempotency-key"];
+      const body = request.postDataJSON();
+      state.orderKeys.push(key);
+      expect(key).toBeTruthy();
+      expect(new URL(page.url()).searchParams.get("order_key")).toBe(key);
+      const previous = state.idempotency.get(key);
+      if (previous) {
+        if (
+          previous.listing_id !== body.listing_id ||
+          previous.quantity !== body.quantity
+        )
+          return reply(
+            { detail: "Idempotency key reused with different order details" },
+            409,
+          );
+        return reply(previous, 200);
+      }
+      if (state.conflict)
+        return reply({ detail: "Listing price changed" }, 409);
+      if (state.failOrder) return route.abort();
+      const order = {
+        id: 7 + state.orders.length,
+        listing_id: body.listing_id,
+        item_type: "showtime",
+        item_name: movie.title,
+        starts_at: starts,
+        timezone: "America/New_York",
+        time_tba: false,
+        source: "seed",
+        quantity: body.quantity,
+        unit_price: 12.5,
+        total_price: 12.5 * body.quantity,
+        currency: "USD",
+        status: "confirmed",
+        created_at: recorded,
+      };
+      state.orders.push(order);
+      state.idempotency.set(key, order);
+      if (state.dropOrderResponse) {
+        state.dropOrderResponse = false;
+        return route.abort();
+      }
+      return reply(order, 201);
+    }
+    if (path === "/orders/7/cancel") {
+      state.orders[0].status = "cancelled";
+      return reply(state.orders[0]);
+    }
+    if (path === "/alerts" && method === "GET") return reply(state.alerts);
+    if (path === "/alerts" && method === "POST") {
+      const body = request.postDataJSON();
+      const alert = {
+        id: 8,
+        event_id: body.event_id ?? null,
+        movie_id: body.movie_id ?? null,
+        item_name: body.movie_id ? movie.title : event.name,
+        target_price: body.target_price,
+        currency: body.currency,
+        is_active: true,
+        triggered_at: null,
+        triggered_price: null,
+      };
+      state.alerts.push(alert);
+      return reply(alert, 201);
+    }
+    if (path === "/alerts/8" && method === "DELETE") {
+      state.alerts = [];
+      return route.fulfill({ status: 204 });
+    }
+    if (path.startsWith("/alerts/8/")) {
+      state.alerts[0].is_active = !path.endsWith("pause");
+      return reply(state.alerts[0]);
+    }
+    return reply({ detail: "Not found" }, 404);
+  });
+  return state;
+}
+async function login(page, returnTo = "/movies/2") {
+  await page.goto(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+  await page.getByLabel("Email", { exact: true }).fill("demo@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+}
+
+test("API catalog uses server filters and movie showtimes, never fixture events", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Hollow Pines Live", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByLabel("Search events", { exact: true }).fill("Database");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect
+    .poll(() =>
+      state.requests.some(
+        (r) => r.path === "/events" && r.query.includes("q=Database"),
+      ),
+    )
+    .toBeTruthy();
+  await page.getByRole("link", { name: "Movies", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: movie.title, exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Find showtimes", exact: true }).click();
+  await expect(
+    page.getByText("Runtime unavailable", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: show.theater.name }),
+  ).toBeVisible();
+  await page.getByLabel("ZIP code").fill("24060");
+  await page.getByRole("button", { name: "Find showtimes" }).click();
+  await expect
+    .poll(() =>
+      state.requests.some(
+        (r) => r.path.endsWith("/showtimes") && r.query.includes("zip=24060"),
+      ),
+    )
+    .toBeTruthy();
+  await page.screenshot({
+    path: info.outputPath("movie-detail.png"),
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+});
+
+test("login, movie watchlist, alerts, persisted receipt and cancellation", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  await login(page);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Alert me at or below (USD)").fill("10");
+  await page.getByRole("button", { name: "Set alert" }).click();
+  await expect(
+    page.getByText("Price alert saved.", { exact: false }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.getByRole("link", { name: "Choose offer", exact: true }).click();
+  await page.getByLabel("Ticket quantity").selectOption("3");
+  await expect(page.locator(".summary-total")).toContainText("$37.50 USD");
+  await page.getByRole("button", { name: "Confirm simulated order" }).click();
+  await expect(page).toHaveURL(/\/orders\/7$/);
+  await page.reload();
+  await expect(
+    page.getByRole("region", { name: "Simulated order receipt" }),
+  ).toContainText("$37.50 USD");
+  expect(state.orderPosts).toBe(1);
+  await page.screenshot({
+    path: info.outputPath("receipt.png"),
+    fullPage: true,
+  });
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel simulated order" }).click();
+  await expect(page.getByText(/3 tickets.*cancelled/)).toBeVisible();
+  await page.getByRole("link", { name: "Alerts", exact: true }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Resume", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Delete alert" }).click();
+  await expect(page.getByText("No price alerts yet.")).toBeVisible();
+  await page.getByRole("link", { name: "Saved", exact: true }).click();
+  await page.getByRole("button", { name: "Remove saved item" }).click();
+  await expect(page.getByText("Nothing saved. Yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+});
+
+test("API errors are recoverable without silently displaying demo data", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/movies?**", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "text/html",
+      body: "Server unavailable",
+    }),
+  );
+  await page.goto("/movies");
+  await expect(page.getByRole("alert")).toContainText(
+    "server couldn’t complete",
+  );
+  await expect(
+    page.getByText("Hollow Pines Live", { exact: true }),
+  ).toHaveCount(0);
+  await page.unroute("**/api/movies?**");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(
+    page.getByRole("heading", { name: movie.title, exact: true }),
+  ).toBeVisible();
+  await page.goto("/movies/not-an-id");
+  await expect(page.getByRole("alert").first()).toContainText(
+    "invalid or unsupported ID",
+  );
+});
+
+test("expired credentials clear private state and preserve checkout destination", async ({
+  page,
+}) => {
+  await setup(page);
+  await login(page, "/checkout/events/1?listing=21");
+  await page.route("**/api/orders", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Not authenticated" } }),
+  );
+  await page.getByRole("button", { name: "Confirm simulated order" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  const prompt = page
+    .getByRole("link", { name: "Sign in", exact: true })
+    .last();
+  await expect(prompt).toHaveAttribute("href", /returnTo=.*checkout/);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+});
+
+test("changed offers block retry while network failures allow the same request", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/checkout/events/1?listing=21");
+  state.conflict = true;
+  await page.getByRole("button", { name: "Confirm simulated order" }).click();
+  await expect(page.getByRole("alert")).toContainText("Listing price changed");
+  await expect(
+    page.getByRole("button", { name: "Retry same order" }),
+  ).toBeDisabled();
+  expect(state.orderPosts).toBe(1);
+  state.conflict = false;
+  state.failOrder = true;
+  await page.reload();
+  await page.getByRole("button", { name: "Retry same order" }).click();
+  await expect(page.getByRole("alert")).toContainText("result is uncertain");
+  await expect(
+    page.getByRole("link", { name: "Check my orders" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Retry same order" }),
+  ).toBeEnabled();
+  expect(state.orderPosts).toBe(2);
+  expect(new Set(state.orderKeys).size).toBe(1);
+});
+
+test("a lost success response can be recovered after refresh even if the price changed", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/checkout/events/1?listing=21");
+  state.dropOrderResponse = true;
+  await page.getByLabel("Ticket quantity").selectOption("3");
+  await page.getByRole("button", { name: "Confirm simulated order" }).click();
+  await expect(page.getByRole("alert")).toContainText("result is uncertain");
+  expect(state.orders).toHaveLength(1);
+  const recoverUrl = page.url();
+  await page.route("**/api/cheapest/events/1", (route) =>
+    route.fulfill({ json: { by_source: [] } }),
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Recover your previous submission." }),
+  ).toBeVisible();
+  expect(state.orderPosts).toBe(1);
+  await page.getByRole("button", { name: "Retry same order" }).click();
+  await expect(page).toHaveURL(/\/orders\/7$/);
+  await expect(
+    page.getByRole("region", { name: "Simulated order receipt" }),
+  ).toContainText("$37.50 USD");
+  expect(state.orderPosts).toBe(2);
+  expect(state.orders).toHaveLength(1);
+  expect(new Set(state.orderKeys).size).toBe(1);
+  state.orders[0].status = "cancelled";
+  await page.goto(recoverUrl);
+  await page.getByRole("button", { name: "Retry same order" }).click();
+  await expect(page.getByText("Order #7 · cancelled")).toBeVisible();
+  expect(state.orders).toHaveLength(1);
+});
+
+test("rapid double confirmation sends one purchase and a new intent gets a new key", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/checkout/events/1?listing=21");
+  await page
+    .getByRole("button", { name: "Confirm simulated order" })
+    .evaluate((button) => {
+      button.click();
+      button.click();
+    });
+  await expect(page).toHaveURL(/\/orders\/7$/);
+  expect(state.orderPosts).toBe(1);
+  await page.goto("/checkout/events/1?listing=21");
+  await page.getByRole("button", { name: "Confirm simulated order" }).click();
+  await expect(page).toHaveURL(/\/orders\/8$/);
+  expect(state.orders).toHaveLength(2);
+  expect(new Set(state.orderKeys).size).toBe(2);
+});
+
+test("unavailable offers and unknown prices remain unavailable", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/movies/2/showtimes?**", (route) =>
+    route.fulfill({ json: [{ ...show, price: null }] }),
+  );
+  await page.goto("/movies/2");
+  await expect(
+    page.getByText("Price unavailable", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Choose offer" })).toHaveCount(0);
+  await page.route("**/api/events/1", (route) =>
+    route.fulfill({
+      json: {
+        ...event,
+        venue: { name: "Hall", city: "Blacksburg" },
+        description: null,
+        sources: [{ source: "seed", sale_status: "soldout",
+          available: false }],
+        price_history: [],
+      },
+    }),
+  );
+  await page.goto("/events/1");
+  await expect(
+    page.getByText("No available offers.", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Choose offer" })).toHaveCount(0);
+});
+
+test("registration requires an explicit login and rejects external return URLs", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.goto("/register?returnTo=https://example.com");
+  await page.getByLabel("Your name").fill("New user");
+  await page.getByLabel("Email", { exact: true }).fill("new@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(page.getByText("Your account is ready.")).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+  await page.getByRole("link", { name: "Sign in", exact: true }).last().click();
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/login\?returnTo=%2F$/);
+});

@@ -1,0 +1,215 @@
+{
+  "about": "Labelled cross-source matching cases for issue #24. Each record is converted to a raw Ticketmaster Discovery or SeatGeek v2 payload and run through the production parsers, matching rules and upsert. 'events' and 'venues' list which record refs must end up as the same canonical row (every ref appears exactly once). Cases marked 'ambiguous' document a decision that is still open: they are reported but not scored. Coordinates and venue names are real; event names are realistic but fictional unless the provenance says otherwise. Dates are fixed in 2027 so results never depend on today.",
+  "venues": {
+    "lane-tm": {"id": "KovZpZAFnIEA", "name": "Lane Stadium", "city": "Blacksburg", "state": "VA", "lat": 37.255600, "lon": -80.429001},
+    "lane-sg": {"id": "sg-lane", "name": "Lane Stadium", "city": "Blacksburg", "state": "VA", "lat": 37.219900, "lon": -80.418000},
+    "cassell-tm": {"id": "tm-cassell", "name": "Cassell Coliseum", "city": "Blacksburg", "state": "VA", "lat": 37.222400, "lon": -80.419600},
+    "cassell-sg": {"id": "sg-cassell", "name": "Cassell Coliseum - Virginia Tech", "city": "Blacksburg", "state": "VA", "lat": 37.222600, "lon": -80.419000},
+    "moss-tm": {"id": "tm-moss", "name": "Moss Arts Center", "city": "Blacksburg", "state": "VA", "lat": 37.231600, "lon": -80.417600},
+    "lyric-sg": {"id": "sg-lyric", "name": "The Lyric Theatre", "city": "Blacksburg", "state": "VA", "lat": 37.229600, "lon": -80.413900},
+    "berglund-tm": {"id": "tm-berglund", "name": "Berglund Center", "city": "Roanoke", "state": "VA", "lat": 37.283000, "lon": -79.933000},
+    "berglund-sg-nocoords": {"id": "sg-berglund", "name": "Berglund Center", "city": "Roanoke", "state": "VA"},
+    "berglund-theatre-sg-nocoords": {"id": "sg-berglund-pac", "name": "Berglund Center - Performing Arts Theatre", "city": "Roanoke", "state": "VA"},
+    "paramount-cville-tm": {"id": "tm-paramount-cville", "name": "The Paramount Theater", "city": "Charlottesville", "state": "VA", "lat": 38.030900, "lon": -78.480700},
+    "paramount-bristol-sg": {"id": "sg-paramount-bristol", "name": "Paramount Theater", "city": "Bristol", "state": "TN", "lat": 36.595800, "lon": -82.187500},
+    "jefferson-tm": {"id": "tm-jefferson", "name": "Jefferson Center", "city": "Roanoke", "state": "VA", "lat": 37.270700, "lon": -79.947900},
+    "jefferson-sg": {"id": "sg-jefferson", "name": "Jefferson Center", "city": "Roanoke", "state": "VA", "lat": 37.270800, "lon": -79.948000},
+    "salem-civic-tm": {"id": "tm-salem-civic", "name": "Salem Civic Center", "city": "Salem", "state": "VA", "lat": 37.287700, "lon": -80.054800},
+    "salem-civic-far-sg": {"id": "sg-salem-civic-far", "name": "Salem Civic Center", "city": "Salem", "state": "VA", "lat": 37.287700, "lon": -80.180000}
+  },
+  "cases": [
+    {
+      "id": "V01", "expect": "match",
+      "why": "Same stadium. Ticketmaster geocodes Lane Stadium about 4 km from its real location; identical names in the same city merge within 10 km.",
+      "provenance": "Ticketmaster coordinates observed in the 2026-11-10 Blacksburg sync (venue KovZpZAFnIEA); SeatGeek-side coordinates are the stadium's real location.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Hokies Spring Game", "local": "2027-04-17T13:00", "venue": "lane-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Hokies Spring Game", "local": "2027-04-17T13:00", "venue": "lane-sg"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "V02", "expect": "match",
+      "why": "Same arena; SeatGeek appends the university to the venue name.",
+      "provenance": "Real venue; naming pattern taken from the SeatGeek sample in backend/tests/test_sync.py.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Virginia Tech Hokies Men's Basketball vs. Duke Blue Devils", "local": "2027-01-23T18:00", "venue": "cassell-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Duke Blue Devils at Virginia Tech Hokies Basketball", "local": "2027-01-23T18:00", "venue": "cassell-sg"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "V03", "expect": "nonmatch",
+      "why": "Two different venues about 0.4 km apart in the same town with unrelated names.",
+      "provenance": "Real venues and coordinates.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Hamlet", "local": "2027-02-12T19:30", "venue": "moss-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Hamlet", "local": "2027-02-12T19:30", "venue": "lyric-sg"}
+      ],
+      "events": [["tm"], ["sg"]], "venues": [["tm"], ["sg"]]
+    },
+    {
+      "id": "V04", "expect": "nonmatch",
+      "why": "Same venue name in different cities and states.",
+      "provenance": "Real venues and coordinates.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "An Evening with Midnight Holler", "local": "2027-03-05T20:00", "venue": "paramount-cville-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "An Evening with Midnight Holler", "local": "2027-03-05T20:00", "venue": "paramount-bristol-sg"}
+      ],
+      "events": [["tm"], ["sg"]], "venues": [["tm"], ["sg"]]
+    },
+    {
+      "id": "V05", "expect": "match",
+      "why": "Same arena; SeatGeek sent no coordinates, so the exact name in the same city decides.",
+      "provenance": "Real venue; missing coordinates happen in SeatGeek payloads for smaller listings.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Roanoke Rails vs. Salem Sentinels", "local": "2027-01-30T19:00", "venue": "berglund-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Salem Sentinels at Roanoke Rails", "local": "2027-01-30T19:00", "venue": "berglund-sg-nocoords"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "V06", "expect": "ambiguous",
+      "why": "The Berglund Center complex has an arena and a separate Performing Arts Theatre. Without coordinates the hall name is the only signal, so the rule keeps them apart; whether the theatre should be its own venue is an open decision.",
+      "provenance": "Real venue complex.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Valley Chamber Orchestra: Spring Gala", "local": "2027-04-10T19:30", "venue": "berglund-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Valley Chamber Orchestra: Spring Gala", "local": "2027-04-10T19:30", "venue": "berglund-theatre-sg-nocoords"}
+      ],
+      "events": [["tm"], ["sg"]], "venues": [["tm"], ["sg"]]
+    },
+    {
+      "id": "V07", "expect": "nonmatch",
+      "why": "Identical name and city but 11 km apart: beyond the 10 km allowance for bad geocoding, so treated as different places.",
+      "provenance": "Constructed boundary case for MatchRules.venue_exact_name_max_distance_km.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Salem Sentinels Hockey vs. Roanoke Rails", "local": "2027-02-20T19:00", "venue": "salem-civic-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Roanoke Rails at Salem Sentinels Hockey", "local": "2027-02-20T19:00", "venue": "salem-civic-far-sg"}
+      ],
+      "events": [["tm"], ["sg"]], "venues": [["tm"], ["sg"]]
+    },
+    {
+      "id": "E01", "expect": "match",
+      "why": "Same game: the sources order the teams differently and start 30 minutes apart.",
+      "provenance": "Name patterns from the Ticketmaster and SeatGeek samples in backend/tests/test_sync.py.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Blacksburg Bisons vs. Roanoke Rails", "local": "2027-02-06T19:00", "venue": "cassell-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Roanoke Rails at Blacksburg Bisons", "local": "2027-02-06T19:30", "venue": "cassell-sg"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "E02", "expect": "nonmatch",
+      "why": "Same venue and time, different opponent.",
+      "provenance": "Constructed.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Blacksburg Bisons vs. Roanoke Rails", "local": "2027-02-13T19:00", "venue": "cassell-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Blacksburg Bisons vs. Salem Sentinels", "local": "2027-02-13T19:00", "venue": "cassell-sg"}
+      ],
+      "events": [["tm"], ["sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "E03", "expect": "match",
+      "why": "Matinee and evening performances: one source never merges its own two performances, and the other source's evening listing joins the evening one.",
+      "provenance": "Constructed from the same-source rule in docs/schema.md.",
+      "records": [
+        {"ref": "tm-matinee", "source": "ticketmaster", "name": "A Midsummer Night's Dream", "local": "2027-03-13T14:00", "venue": "jefferson-tm"},
+        {"ref": "tm-evening", "source": "ticketmaster", "name": "A Midsummer Night's Dream", "local": "2027-03-13T19:30", "venue": "jefferson-tm"},
+        {"ref": "sg-evening", "source": "seatgeek", "name": "A Midsummer Night's Dream", "local": "2027-03-13T19:30", "venue": "jefferson-sg"}
+      ],
+      "events": [["tm-matinee"], ["tm-evening", "sg-evening"]], "venues": [["tm-matinee", "tm-evening", "sg-evening"]]
+    },
+    {
+      "id": "E04", "expect": "match",
+      "why": "Ticketmaster has the date but no time yet; SeatGeek has the kickoff. The TBA date covers its whole local day and the real time replaces it.",
+      "provenance": "Real naming of the Virginia Tech vs. Virginia game seen as time TBA in the 2026-11-10 sync; date moved to 2027.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Virginia Tech Hokies Football vs. Virginia Cavaliers Football", "local": "2027-11-27", "venue": "lane-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Virginia Cavaliers at Virginia Tech Hokies", "local": "2027-11-27T12:00", "venue": "lane-sg"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "E05", "expect": "match",
+      "why": "TBA date on the 25-hour fall-back day; the timed listing is at 23:30 local, inside that day's extra hour.",
+      "provenance": "DST boundary from the #12 review; date moved to the 2027 fall-back.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Star City Comedy Late Night", "local": "2027-11-07", "venue": "jefferson-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Star City Comedy Late Night", "local": "2027-11-07T23:30", "venue": "jefferson-sg"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "E06", "expect": "match",
+      "why": "One source cancelled the event, the other still lists it: still one event, and the cancellation stands.",
+      "provenance": "Status policy from #8/#13.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Hollow Pines Live", "local": "2027-03-20T20:00", "venue": "moss-tm", "status": "cancelled"},
+        {"ref": "sg", "source": "seatgeek", "name": "Hollow Pines Live", "local": "2027-03-20T20:00", "venue": "moss-tm"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]], "status": "cancelled"
+    },
+    {
+      "id": "E07", "expect": "match",
+      "why": "Headliner with a support act on one source, headliner only on the other.",
+      "provenance": "Constructed; common Ticketmaster naming.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Midnight Holler with Hollow Pines", "local": "2027-04-02T20:00", "venue": "berglund-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Midnight Holler", "local": "2027-04-02T20:00", "venue": "berglund-tm"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "E08", "expect": "nonmatch",
+      "why": "Same act and venue on consecutive nights.",
+      "provenance": "Constructed.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Hollow Pines", "local": "2027-12-03T20:00", "venue": "jefferson-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Hollow Pines", "local": "2027-12-04T20:00", "venue": "jefferson-sg"}
+      ],
+      "events": [["tm"], ["sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "E09", "expect": "nonmatch",
+      "why": "Early and late shows of the same comedy night, two hours apart, each listed by only one source.",
+      "provenance": "Constructed; tests whether a distinguishing word (early/late) outweighs shared words within the time window.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Comedy Night: Early Show", "local": "2027-02-27T19:00", "venue": "jefferson-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Comedy Night: Late Show", "local": "2027-02-27T21:00", "venue": "jefferson-sg"}
+      ],
+      "events": [["tm"], ["sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "E10", "expect": "match",
+      "why": "Doubleheader: each game is listed by both sources a few minutes apart and must pair with its own game.",
+      "provenance": "Constructed.",
+      "records": [
+        {"ref": "tm-g1", "source": "ticketmaster", "name": "Bisons vs. Rails - Game 1", "local": "2027-04-24T13:00", "venue": "salem-civic-tm"},
+        {"ref": "tm-g2", "source": "ticketmaster", "name": "Bisons vs. Rails - Game 2", "local": "2027-04-24T16:00", "venue": "salem-civic-tm"},
+        {"ref": "sg-g1", "source": "seatgeek", "name": "Rails at Bisons - Game 1", "local": "2027-04-24T13:05", "venue": "salem-civic-tm"},
+        {"ref": "sg-g2", "source": "seatgeek", "name": "Rails at Bisons - Game 2", "local": "2027-04-24T16:10", "venue": "salem-civic-tm"}
+      ],
+      "events": [["tm-g1", "sg-g1"], ["tm-g2", "sg-g2"]], "venues": [["tm-g1", "tm-g2", "sg-g1", "sg-g2"]]
+    },
+    {
+      "id": "E11", "expect": "ambiguous",
+      "why": "Same concert, but one source lists doors (17:30) and the other the show (20:00): 2.5 h apart, outside the 2 h window. Kept separate by the rule; whether to widen the window for identical names is an open decision.",
+      "provenance": "Constructed; doors-versus-show times are a known listing difference.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Blue Ridge String Collective", "local": "2027-03-27T17:30", "venue": "moss-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Blue Ridge String Collective", "local": "2027-03-27T20:00", "venue": "moss-tm"}
+      ],
+      "events": [["tm"], ["sg"]], "venues": [["tm", "sg"]]
+    },
+    {
+      "id": "E12", "expect": "match",
+      "why": "A sponsor suffix on one source adds words but every word of the plain title is shared.",
+      "provenance": "Constructed; sponsor suffixes are common on Ticketmaster.",
+      "records": [
+        {"ref": "tm", "source": "ticketmaster", "name": "Star City Comedy Night presented by Blue Ridge Credit Union", "local": "2027-05-08T21:00", "venue": "jefferson-tm"},
+        {"ref": "sg", "source": "seatgeek", "name": "Star City Comedy Night", "local": "2027-05-08T21:00", "venue": "jefferson-sg"}
+      ],
+      "events": [["tm", "sg"]], "venues": [["tm", "sg"]]
+    }
+  ]
+}

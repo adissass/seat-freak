@@ -1,5 +1,7 @@
 # Seat Freak database schema
 
+This describes the implemented catalog, legacy orders and revision `0008` booking foundation: 30 application tables and two listing views. Primary booking services/routes are implemented; resale and administration remain planned. See the [booking contract](booking-api-contract.md), [reconciliation](dbms/schema-reconciliation.md) and [implementation plan](dbms/booking-implementation-plan.md).
+
 PostgreSQL 16. The source of truth is the Alembic migration in `database/migrations/versions/`. `database/schema.sql` is a `pg_dump` export of the same schema (regenerate it with `python -m backend.cli export-schema --docker seatfreak-db`).
 
 Conventions: surrogate keys are `BIGINT GENERATED ALWAYS AS IDENTITY` (`INTEGER` for the small lookup tables), money is `NUMERIC(10,2)`, timestamps are `TIMESTAMPTZ`, currencies are ISO 4217 codes checked by `^[A-Z]{3}$`. Enumerated values are `VARCHAR` columns guarded by `CHECK ... IN (...)` rather than Postgres enums, so adding a value is a single constraint change.
@@ -97,6 +99,10 @@ erDiagram
         timestamptz available_until "generated: starts_at, or the next local midnight if time_tba"
         varchar status "scheduled | cancelled | postponed | rescheduled"
         text image_url
+        varchar event_type "nullable: movie | concert | sports"
+        int max_tickets_per_user "nullable until configured"
+        boolean resale_enabled "nullable until configured"
+        boolean booking_enabled "default false; not a stock guarantee"
         timestamptz updated_at
     }
     event_sources {
@@ -163,6 +169,7 @@ erDiagram
     }
     theaters {
         bigint id PK
+        bigint venue_id FK "nullable local layout link"
         varchar source_code FK "unique with external_id"
         varchar external_id
         varchar name
@@ -176,6 +183,7 @@ erDiagram
     }
     showtimes {
         bigint id PK
+        bigint event_id FK, UK "nullable local occurrence link"
         bigint theater_id FK "unique with movie_id, starts_at, format"
         bigint movie_id FK
         timestamptz starts_at
@@ -223,6 +231,7 @@ erDiagram
         numeric unit_price
         char currency
         varchar status "pending | confirmed | cancelled"
+        varchar idempotency_key "unique per user, optional"
         timestamptz created_at
     }
     sync_runs {
@@ -239,6 +248,48 @@ erDiagram
         text message
     }
 ```
+
+## Booking foundation (revision 0008)
+
+```mermaid
+erDiagram
+    venues ||--o{ sections : contains
+    sections ||--o{ seats : labels
+    events ||--o{ event_sections : allocates
+    sections ||--o{ event_sections : offered_at
+    event_sections ||--o{ tickets : stocks
+    seats |o--o{ tickets : assigned_to
+    users |o--o{ tickets : currently_owns
+    users ||--o{ booking_orders : places
+    events ||--o{ booking_orders : groups
+    booking_orders ||--o{ order_items : contains
+    tickets ||--o{ order_items : purchase_history
+    booking_orders ||--o| payments : records
+    users ||--o{ reserve_seat : holds
+    tickets ||--o{ reserve_seat : reservation_history
+    users ||--o{ resales : offers
+    tickets ||--o{ resales : transfer_history
+    resales |o--o{ reserve_seat : quotes
+    resales |o--o{ order_items : identifies_transfer
+    venues |o--o{ theaters : local_layout
+    events |o--o| showtimes : configured_screening
+```
+
+`sections`, `seats`, `event_sections`, `tickets`, `reserve_seat`,
+`booking_orders`, `order_items`, `payments` and `resales` implement the missing
+relations. The original User/Venue/Event reuse their existing tables.
+`booking_orders` deliberately does not reinterpret legacy `orders` as ownership.
+
+Composite FKs prove common venue, seat/section and single-order event membership.
+Locked triggers enforce layout/stock capacity, section modes, immutable ticket
+identity and initial publish readiness. Partial unique indexes protect one active
+hold/offer per ticket; ordinary uniqueness permits GA tickets with null seat IDs
+and successive historical orders for the same ticket. Financial fields reject NaN.
+
+See the [enforcement matrix](booking-api-contract.md#enforcement-and-remaining-service-work)
+for what the future transaction/admin services must still enforce: expiry,
+ownership/quota, locked confirmation/replay, totals/payment equality, safe edits
+and resale eligibility. A generated schema is not a working checkout service.
 
 ## Design decisions
 
@@ -268,7 +319,10 @@ Name similarity is the mean of the overlap coefficient and the Jaccard index ove
 Two more rules keep merging safe:
 
 - **A source never duplicates itself.** Rows that a source already links to are never match candidates for that same source. Without this, a source's 7pm and 9pm performances of "Hamlet", or two rooms of one arts center, would be merged.
+- **Different performances stay apart.** Names marking different performances of one show (`early` vs `late`, `matinee` vs `evening`) never match, even inside the time window. A name with no such word can still match either one.
 - **Syncs are serialized.** Each source's sync transaction takes a Postgres advisory lock (`pg_advisory_xact_lock`). Two sources syncing at once therefore can't both miss each other's uncommitted event and create duplicates.
+
+The rules are measured against a labelled benchmark of real-format Ticketmaster and SeatGeek records: see [matching-benchmark.md](matching-benchmark.md).
 
 Strings from external sources are trimmed to their column length on flush (the `FitsStrings` mixin), so an over-long name is stored truncated instead of dropping the record. Values typed by users are validated by the API instead and never trimmed silently.
 
@@ -284,15 +338,53 @@ FROM ticket_listings
 ORDER BY event_id, showtime_id, source_code, fetched_at DESC, id DESC;
 ```
 
-Search, "cheapest", alerts and orders all read from the view. Price trends come from the full table (`docs/queries.sql` #2 and #3). The covering index `(event_id, showtime_id, source_code, fetched_at DESC, id DESC) INCLUDE (min_price, currency)` serves both. Event search joins the cheapest price with a `LATERAL ... LIMIT 1` per event instead of computing it for every event. With 10k events and 100k snapshots, the default search runs in about 0.5 ms of database time.
+Search, "cheapest", alerts and orders read the narrower view `available_listings` (below); event detail shows every seller's latest snapshot from `current_listings`. Price trends come from the full table (`docs/queries.sql` #2 and #3). The covering index `(event_id, showtime_id, source_code, fetched_at DESC, id DESC) INCLUDE (min_price, currency)` serves both. Event search joins the cheapest price with a `LATERAL ... LIMIT 1` per event instead of computing it for every event. With 10k events and 100k snapshots, the default search runs in about 0.5 ms of database time.
+
+### Seller availability
+
+A seller's latest snapshot stays in `current_listings` after the seller stops selling, because no new price arrives to replace it. The view `available_listings` (migration `0006`) keeps only the snapshots that can still be acted on. An event listing is excluded when every `event_sources` row for that event and the listing's source is `offsale`, `soldout` or `cancelled`. It stays available when at least one of those rows is `onsale` or `unknown`, or when the seller has no row at all (for example seed prices on an event another source created). Showtime listings have no sale status and are always available.
+
+This one view is the policy: search summaries, the price filter and price sort, `GET /api/cheapest/events/{id}` (`cheapest` and `by_source`), price-alert evaluation and checkout all read it. An event whose sellers have all stopped selling has no cheapest offer (`null`, never zero) and can't trigger an alert or be ordered. Event detail still lists every seller, with its latest price, `sale_status` and an `available` flag computed by the same rule, so history stays visible without looking actionable. Cancelled and already started events keep their existing restrictions on top of this.
 
 ### One table, two kinds of target
 
 A listing prices either an event or a showtime. A saved item or price alert refers to either an event or a movie. Each of these tables uses two nullable FKs plus `CHECK (num_nonnulls(a, b) = 1)`. That keeps real foreign keys and cascades, avoids a polymorphic `(type, id)` pair the database can't enforce, and lets live and seeded movie prices share one schema.
 
-### Orders reference the price snapshot
+### Legacy orders reference the price snapshot
 
-An order points at the exact `ticket_listings` row the user bought, and the FK is `ON DELETE RESTRICT`, so purchased snapshots cannot be deleted. The event or showtime is reached through the listing rather than being stored again. `unit_price` and `currency` are copied onto the order because they are facts of the transaction (the listing's price range is not the price paid). The total is `quantity * unit_price` and is computed, not stored. The API only accepts orders on listings that are currently in `current_listings`, and only while that listing's own seller is selling: if the matching `event_sources` row for the listing's source is `offsale`, `soldout` or `cancelled`, the order is refused with a 409, even though the old price snapshot stays in the history. Another seller of the same event can still be ordered. `onsale` and `unknown` are both orderable, because Ticketmaster reports postponed events as `unknown` and most sources never send an explicit on-sale flag. Listings with no `event_sources` row for their seller (such as seed prices on events another source created) and showtime listings have no sale status and are orderable.
+This section describes the preserved `/api/orders` selection flow. It grants
+no local ticket ownership; future booking uses `booking_orders` and its lines.
+
+An order points at the exact `ticket_listings` row the user bought, and the FK is `ON DELETE RESTRICT`, so purchased snapshots cannot be deleted. The event or showtime is reached through the listing rather than being stored again. `unit_price` and `currency` are copied onto the order because they are facts of the transaction (the listing's price range is not the price paid). The total is `quantity * unit_price` and is computed, not stored. An optional client `idempotency_key` (unique per user) makes a retried checkout return the original order instead of creating a second one; it lives on the order row, so it is recorded atomically with the order and only for orders that were created. The API only accepts orders on listings that are currently in `current_listings`, and only while that listing's own seller is selling: if the matching `event_sources` row for the listing's source is `offsale`, `soldout` or `cancelled`, the order is refused with a 409, even though the old price snapshot stays in the history. Another seller of the same event can still be ordered. `onsale` and `unknown` are both orderable, because Ticketmaster reports postponed events as `unknown` and most sources never send an explicit on-sale flag. Listings with no `event_sources` row for their seller (such as seed prices on events another source created) and showtime listings have no sale status and are orderable.
+
+### Retry-safe simulated orders
+
+Migration `0007` adds nullable `orders.idempotency_key` and a unique constraint on
+`(user_id, idempotency_key)`. Legacy requests without a key retain their previous
+behavior; multiple null keys are allowed. Keyed requests accept 1–128 printable
+ASCII characters. Successful request identities remain attached to their orders.
+
+The former local branch also used revision `0006` for order keys. Canonical `0007`
+accepts that existing column/constraint and recreates the missing `available_listings`
+view before proceeding to the booking migration. Its upgrade preserves existing
+orders and keys; no manual stamping or database reset is required.
+
+Before reading or inserting a keyed order, the API acquires a PostgreSQL
+transaction-level advisory lock derived from the authenticated user and exact
+key. Requests sharing that identity wait for the earlier transaction to finish,
+then read its committed result. Exact user/key comparison is separate from the
+64-bit lock hash; a hash collision can only serialize unrelated requests.
+Transaction-scoped locks release on commit or rollback; see the
+[PostgreSQL advisory-lock documentation](https://www.postgresql.org/docs/16/explicit-locking.html#ADVISORY-LOCKS).
+
+The first successful request returns 201. The same key with the same listing ID
+and quantity returns the original order with 200, including its current status
+after cancellation. The same successful key with different details returns 409.
+Replay lookup precedes price/availability validation, so recovering an order
+still works after a price change or event start. Failed requests leave no order
+or claimed successful key. The unique constraint independently protects the
+database from duplicate identities. These guarantees apply to requests that send
+the key; unkeyed legacy requests remain independent purchases.
 
 ### Movie prices
 
@@ -311,8 +403,8 @@ TMDB and MovieGlu do not publish ticket prices. Movie prices are seed-data estim
 
 ### Normalization notes
 
-- The schema is in 3NF. Non-key attributes depend only on their table's key. Repeating groups (performers, genres, source IDs, price snapshots) are separate tables, and M:N relationships use junction tables with composite primary keys.
-- `venues` and `theaters` keep `city`, `state` and `postal_code` together. In the strictest reading, `postal_code → city, state` is a transitive dependency. It's kept because US ZIP codes don't map cleanly to one city, and sources disagree on city names for the same ZIP. A separate `postal_codes` table would add joins to every location query while fixing no real anomaly.
+- Repeating groups (performers, genres, source IDs, price snapshots) are separate tables, and M:N relationships use composite-key junctions. Normal-form claims depend on stated functional dependencies; derived values and transaction-price snapshots need explicit justification. See the reconciliation for the bounded analysis rather than a schema-wide 3NF certification.
+- `venues` and `theaters` retain source location attributes together. Do not assume `postal_code → city, state` as a universal functional dependency: source city names and postal boundaries do not establish that rule. No postal-code decomposition is required without an actual invariant.
 - `categories` is self-referencing (Music › Rock). `UNIQUE (parent_id, name) NULLS NOT DISTINCT` (PG 15+) also prevents two top-level categories with the same name.
 
 ### Indexes

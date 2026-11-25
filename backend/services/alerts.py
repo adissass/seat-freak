@@ -11,7 +11,7 @@ WITH pending AS (
 candidates AS (
     SELECT pa.id AS alert_id, cl.id AS listing_id, cl.min_price, cl.fetched_at
     FROM pending pa
-    JOIN current_listings cl ON cl.event_id = pa.event_id
+    JOIN available_listings cl ON cl.event_id = pa.event_id
     JOIN events e ON e.id = cl.event_id
     WHERE e.available_until > now()
       AND e.status <> 'cancelled'
@@ -20,7 +20,7 @@ candidates AS (
     SELECT pa.id, cl.id, cl.min_price, cl.fetched_at
     FROM pending pa
     JOIN showtimes s ON s.movie_id = pa.movie_id
-    JOIN current_listings cl ON cl.showtime_id = s.id
+    JOIN available_listings cl ON cl.showtime_id = s.id
     WHERE s.starts_at > now()
       AND cl.currency = pa.currency AND cl.min_price <= pa.target_price
 ),

@@ -106,13 +106,49 @@ reproduce the behavior before applying a fix.
   [#10](https://github.com/adissass/seat-freak/issues/10); start from the merged
   baseline or explicitly base its branch on the published frontend commits.
 
+## November 21, 2026 — Submitted design reconciled; booking restored as target
+
+- Reviewed and preserved the eight-page submitted conceptual/logical/UI milestone.
+  Its core is assigned/GA booking, temporary holds, simulated payments, ownership,
+  resale and admin flows; seller comparison cannot substitute for them.
+- Completed #2's audit and [implementation handoff](dbms/booking-implementation-plan.md)
+  for review. No booking migrations or application changes were included. Current
+  scope is in [PRD.md](../PRD.md); lifecycle defaults remain proposals.
+- Accepted PRs #36–41 for reusable catalog, retry, seed, CI and matching work.
+  Main now has one linear commit per PR under the original author. #42/#43 remain
+  pending; confirmed findings were posted as public inline comments tagging Awab.
+- Reconciled Todo tickets #27–34, preserving discovery/auth/catalog work while
+  rewriting #32 for seat/GA booking and My Tickets. Published #45–50 unassigned
+  in Todo, with native blockers and no dependency cycles. #44 tracks the existing
+  main CI performance failure and is assigned to Awab.
+
+## November 21, 2026 — Booking foundation (#45)
+
+- PR #51 merged the #2 reconciliation and #2 closed. Started #45 on
+  `feat/45-booking-schema-contract`.
+- Added revision `0008` and ORM models for local layout/inventory, holds, booking
+  orders/items, payments and resale; catalog data and legacy orders are preserved.
+- Added a standalone typed booking OpenAPI handoff. It does not mount live
+  booking routes. Showtimes expose a nullable booking-event link for future UI work.
+- SQL constraints and locked triggers protect structural/layout invariants;
+  transaction lifecycle, safe admin edits and booking UI remain #47/#49/#32 work.
+
+## November 22, 2026 — Primary booking service (#47)
+
+- #45 merged in PR #52. Implemented the primary booking API against that schema:
+  assigned/GA holds, server expiry, atomic simulated confirmation, replay-safe
+  orders, owned tickets and cancellation without restocking.
+- #46 provides representative local booking seed data on a separate branch.
+  The service remains independently testable using its own minimal fixtures.
+- Confirmed resale transfer/admin routes remain unmounted; React still runs its
+  standalone fixture flow. Historical tickets remain readable if later event
+  configuration is removed.
+
 ## Next handoff
 
-- Review and merge the frontend baseline in PR #11.
-- Complete the focused backend fixes and verify them against PostgreSQL.
-- Agree on API response shapes and connect the frontend to the application seed.
-- Resolve authentication, live availability, and persisted order/saved-item
-  behavior during integration. Check the implementation against the submitted
-  milestone design tracked in [#2](https://github.com/adissass/seat-freak/issues/2).
-- Update this timeline when a decision changes or a milestone is completed;
-  keep detailed setup and design rules in their linked source documents.
+- Review/merge #46 seed and #47 service, then connect #32's booking UI alongside
+  #27/#28 discovery/auth. Finish #48 resale, #49 admin and #50 submission acceptance.
+- Coordinate #27/#28 and movie discovery; their catalog/auth work need not wait
+  for the booking engine where the tickets define independent scope.
+- Investigate failed current-main backend CI before the next implementation merge.
+- Keep setup, product scope and historical checkpoints distinct when updating docs.

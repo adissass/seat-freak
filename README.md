@@ -1,10 +1,12 @@
 # Seat Freak
 
-Find, compare and track cheap tickets for live events (concerts, sports, theatre) and movies. Developed for **CS4604: Database Management Systems** at Virginia Tech.
+Discover movies, concerts and sports, select seats or GA tickets, and complete a simulated booking. Developed for **CS4604: Database Management Systems** at Virginia Tech.
 
-Event data comes from Ticketmaster and SeatGeek, movie data from TMDB and MovieGlu. Everything is cached in PostgreSQL, and the API reads only from the database. Purchases are simulated orders; real purchases link out to the seller.
+**Current implementation:** catalog aggregation, source-price comparison, accounts, saves, alerts and legacy selection orders; the React frontend supports API-backed catalogs, accounts and legacy selection orders, plus a separate fixture-based demo. The backend supports local primary seat allocation, holds, simulated payment and owned-ticket cancellation; React booking screens, resale and booking administration remain pending. External catalog data is cached in PostgreSQL; booking uses generated local inventory, with no real charge or admission tickets.
 
-For project history, decisions, and handoff notes, see the [project timeline](docs/project-timeline.md).
+Revision `0008` adds the booking database foundation and a [typed API handoff](docs/booking-api-contract.md). Primary booking API routes are live; React booking screens remain pending. The broader planned OpenAPI artifact is separate from the live API.
+
+See [product scope](PRD.md), the [schema reconciliation](docs/dbms/schema-reconciliation.md), the [booking implementation plan](docs/dbms/booking-implementation-plan.md), and the [project timeline](docs/project-timeline.md).
 
 ## Stack
 
@@ -27,6 +29,50 @@ cd seat-freak
 ```
 
 Run the remaining commands from the repository root.
+
+### One-command setup
+
+With Docker Desktop running and Python 3.12+, Node.js and npm installed:
+
+```bash
+make setup
+make dev
+```
+
+`make setup` checks the tools, creates/updates local `.env` defaults, generates a
+JWT secret if missing or a placeholder, installs backend and frontend dependencies,
+starts PostgreSQL and waits for readiness, applies every migration, and seeds an
+empty database. Existing configuration, valid secrets, accounts and database data
+are preserved. It never resets the database or downloads live provider data.
+An existing custom JWT secret shorter than 32 characters is reported without
+silently replacing it. API keys remain optional.
+
+`make dev` applies migrations and seeds an empty database before running both
+servers; Ctrl+C stops both. `make backend` initializes the database the same way.
+Open http://localhost:5173. If a running API reports `relation "events" does not
+exist`, run `make init-db` in another terminal, then reload the page. Initialization
+preserves existing data and never resets the database.
+Python defaults to `python3.12` when available, otherwise `python3`; override it
+with `make setup PYTHON=python3.13` if needed. Setup can be rerun after pulling
+changes. A fresh seed uses dates relative to today; rerunning setup preserves
+existing seeded dates and user data.
+
+Useful commands:
+
+```bash
+make help
+make init-db          # initialize/migrate the database for an already-running app
+make test-frontend     # server-free frontend tests
+make test-checkout     # frontend + PostgreSQL order/concurrency tests
+make browsers          # one-time Playwright Chromium installation
+make test-e2e          # desktop/mobile browser tests
+make stop              # stop PostgreSQL and keep its data
+```
+
+Backend tests recreate their dedicated test database (`seatfreak_test` by default).
+Keep the test database separate from application data. `make setup` does not run
+tests or install browser binaries; use the explicit targets above when needed.
+The manual commands below remain available for individual setup steps.
 
 ### Configure
 
@@ -75,9 +121,18 @@ backend/.venv/bin/uvicorn backend.main:app --reload     # API on http://127.0.0.
 npm --prefix frontend run dev                          # in another terminal
 ```
 
-The frontend currently runs a standalone mock flow with fictional events and
-no backend requests. See [frontend/README.md](frontend/README.md) for the
-component library, demo routes, and browser smoke tests.
+With `VITE_DATA_MODE=api` (in `.env.example`), the frontend reads the PostgreSQL-backed
+API for events, movies/showtimes, saved items, price alerts, and simulated orders.
+Login and registration are available in the UI. `VITE_DATA_MODE=demo` retains the
+isolated fixture-based preview; an unset mode defaults to demo. Restart Vite after
+changing its environment. See [frontend/README.md](frontend/README.md) for routes,
+configuration, tests, and order recovery behavior. Apply migrations through `0008` before
+using the retry-safe checkout: `backend/.venv/bin/alembic upgrade head`.
+
+The merged migration chain uses `0006` for available seller listings, `0007` for
+legacy order keys, and `0008` for the booking foundation. If you already ran the
+former local `0006` order-key migration, `0007` reuses those keys and restores the
+availability view without resetting your data. Run `make init-db` after rebasing.
 
 - Interactive API docs: http://127.0.0.1:8000/api/docs
 - Health check: http://127.0.0.1:8000/api/health returns `{"status":"ok"}`
@@ -125,6 +180,18 @@ The tests need the Docker database running. They rebuild a separate `seatfreak_t
 
 A Locust load test for the search, cheapest and detail endpoints is in [`loadtest/`](loadtest/README.md).
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request to `main`, on pushes to `main`, and on demand. It needs no secrets or provider keys: a random JWT secret is generated per run and the tests use an isolated PostgreSQL 16 service.
+
+| Check name | What it runs |
+|---|---|
+| `backend (python 3.12)` | pinned `backend/requirements.txt`, `alembic upgrade head` on an empty database, then the full backend suite with the 100% coverage gate (migration, concurrency and volume tests included) |
+| `backend (python 3.13)` | the same on Python 3.13 |
+| `frontend (build and browser tests)` | `npm ci` from the lockfile, `npm run build`, then the Playwright tests on desktop and mobile Chromium |
+
+When a job fails it uploads its reports as artifacts: JUnit XML and coverage for the backend, and Playwright traces and screenshots for the frontend. Those three check names are what branch protection would require. Changing branch protection is up to the repository admins.
+
 See [the frontend API contract](docs/frontend-api-contract.md) for UI integration
 decisions, response examples, and pending implementation boundaries.
 
@@ -138,8 +205,15 @@ decisions, response examples, and pending implementation boundaries.
 | Cheapest | `GET /api/cheapest/events/{id}`, `GET /api/cheapest/movies/{id}` |
 | Watchlist | `GET`/`POST /api/watchlist`, `DELETE /api/watchlist/{id}` |
 | Price alerts | `GET`/`POST /api/alerts`, `POST /api/alerts/{id}/reset`, `/pause`, `/resume`, `DELETE /api/alerts/{id}` |
-| Orders | `GET`/`POST /api/orders`, `POST /api/orders/{id}/cancel` (before the event or showtime starts) |
+| Orders | `GET`/`POST /api/orders` (optional `Idempotency-Key` header makes retries return the original order), `POST /api/orders/{id}/cancel` (before the event or showtime starts) |
+| Local booking | Under `/api/booking`: public `GET /events/{id}/inventory`; authenticated `GET`/`POST /holds`, `POST /holds/release`, `GET`/`POST /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`, `GET /tickets`, `GET /tickets/{id}` |
 | Admin | `POST /api/admin/sync`, `GET /api/admin/sync-runs` |
+
+Booking needs explicitly configured local stock; #46 adds representative demo
+scenarios. Catalog records without that configuration remain discovery-only.
+The React frontend still uses fixtures; exercise these backend routes through
+`/api/docs` until its integration work lands. See the [booking contract](docs/booking-api-contract.md)
+for holds, required confirmation idempotency keys and decimal-string amounts.
 
 Price alerts are checked after every sync and whenever an alert is created, reset or resumed. Paused alerts are never triggered. Triggered alerts show up in `GET /api/alerts?triggered=true`.
 
