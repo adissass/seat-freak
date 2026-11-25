@@ -209,21 +209,22 @@ CREATE TABLE public.event_sources (
 --
 
 CREATE VIEW public.available_listings AS
- SELECT id,
-    event_id,
-    showtime_id,
-    source_code,
-    min_price,
-    max_price,
-    currency,
-    url,
-    fetched_at
-   FROM public.current_listings cl
-  WHERE ((event_id IS NULL) OR (NOT (EXISTS ( SELECT 1
-           FROM public.event_sources es
-          WHERE ((es.event_id = cl.event_id) AND ((es.source_code)::text = (cl.source_code)::text) AND ((es.sale_status)::text = ANY ((ARRAY['offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying])::text[])))))) OR (EXISTS ( SELECT 1
-           FROM public.event_sources es
-          WHERE ((es.event_id = cl.event_id) AND ((es.source_code)::text = (cl.source_code)::text) AND ((es.sale_status)::text <> ALL ((ARRAY['offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying])::text[]))))));
+ SELECT cl.id,
+    cl.event_id,
+    cl.showtime_id,
+    cl.source_code,
+    cl.min_price,
+    cl.max_price,
+    cl.currency,
+    cl.url,
+    cl.fetched_at
+   FROM (public.current_listings cl
+     LEFT JOIN ( SELECT event_sources.event_id,
+            event_sources.source_code
+           FROM public.event_sources
+          GROUP BY event_sources.event_id, event_sources.source_code
+         HAVING bool_and(((event_sources.sale_status)::text = ANY ((ARRAY['offsale'::character varying, 'soldout'::character varying, 'cancelled'::character varying])::text[])))) blocked ON (((blocked.event_id = cl.event_id) AND ((blocked.source_code)::text = (cl.source_code)::text))))
+  WHERE (blocked.event_id IS NULL);
 
 
 --

@@ -357,6 +357,35 @@ no local ticket ownership; future booking uses `booking_orders` and its lines.
 
 An order points at the exact `ticket_listings` row the user bought, and the FK is `ON DELETE RESTRICT`, so purchased snapshots cannot be deleted. The event or showtime is reached through the listing rather than being stored again. `unit_price` and `currency` are copied onto the order because they are facts of the transaction (the listing's price range is not the price paid). The total is `quantity * unit_price` and is computed, not stored. An optional client `idempotency_key` (unique per user) makes a retried checkout return the original order instead of creating a second one; it lives on the order row, so it is recorded atomically with the order and only for orders that were created. The API only accepts orders on listings that are currently in `current_listings`, and only while that listing's own seller is selling: if the matching `event_sources` row for the listing's source is `offsale`, `soldout` or `cancelled`, the order is refused with a 409, even though the old price snapshot stays in the history. Another seller of the same event can still be ordered. `onsale` and `unknown` are both orderable, because Ticketmaster reports postponed events as `unknown` and most sources never send an explicit on-sale flag. Listings with no `event_sources` row for their seller (such as seed prices on events another source created) and showtime listings have no sale status and are orderable.
 
+### Retry-safe simulated orders
+
+Migration `0007` adds nullable `orders.idempotency_key` and a unique constraint on
+`(user_id, idempotency_key)`. Legacy requests without a key retain their previous
+behavior; multiple null keys are allowed. Keyed requests accept 1–128 printable
+ASCII characters. Successful request identities remain attached to their orders.
+
+The former local branch also used revision `0006` for order keys. Canonical `0007`
+accepts that existing column/constraint and recreates the missing `available_listings`
+view before proceeding to the booking migration. Its upgrade preserves existing
+orders and keys; no manual stamping or database reset is required.
+
+Before reading or inserting a keyed order, the API acquires a PostgreSQL
+transaction-level advisory lock derived from the authenticated user and exact
+key. Requests sharing that identity wait for the earlier transaction to finish,
+then read its committed result. Exact user/key comparison is separate from the
+64-bit lock hash; a hash collision can only serialize unrelated requests.
+Transaction-scoped locks release on commit or rollback; see the
+[PostgreSQL advisory-lock documentation](https://www.postgresql.org/docs/16/explicit-locking.html#ADVISORY-LOCKS).
+
+The first successful request returns 201. The same key with the same listing ID
+and quantity returns the original order with 200, including its current status
+after cancellation. The same successful key with different details returns 409.
+Replay lookup precedes price/availability validation, so recovering an order
+still works after a price change or event start. Failed requests leave no order
+or claimed successful key. The unique constraint independently protects the
+database from duplicate identities. These guarantees apply to requests that send
+the key; unkeyed legacy requests remain independent purchases.
+
 ### Movie prices
 
 TMDB and MovieGlu do not publish ticket prices. Movie prices are seed-data estimates per theater and format, stored as normal `ticket_listings` rows with `source_code = 'seed'` (the `sources` row is labeled "Seed data (estimates)").

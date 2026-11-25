@@ -88,6 +88,22 @@ def test_simultaneous_retries_with_one_idempotency_key_create_one_order(live, wo
     assert count(live.factory, Order) == 1
 
 
+def test_concurrent_key_reuse_with_different_quantities_conflicts(live, world):
+    headers = {**world["headers"], "Idempotency-Key": "concurrent-conflicting-purchase"}
+    responses = hammer(lambda i: live.http.post("/api/orders", headers=headers,
+                                               json={"listing_id": world["listing_id"], "quantity": 1 + i % 2}))
+    assert Counter(r.status_code for r in responses.elements()) == Counter({201: 1, 200: WORKERS // 2 - 1, 409: WORKERS // 2})
+    assert len({r.json()["id"] for r in responses.elements() if r.status_code != 409}) == 1
+    assert count(live.factory, Order) == 1
+
+
+def test_different_keys_represent_distinct_concurrent_purchases(live, world):
+    statuses = hammer(lambda i: live.http.post("/api/orders", headers={**world["headers"], "Idempotency-Key": f"purchase-{i}"},
+                                               json={"listing_id": world["listing_id"], "quantity": 1}).status_code)
+    assert statuses == Counter({201: WORKERS})
+    assert count(live.factory, Order) == WORKERS
+
+
 def test_simultaneous_registrations_with_one_email(live):
     body = {"email": "same@example.com", "password": "password123", "display_name": "Same"}
     statuses = hammer(lambda _: live.http.post("/api/auth/register", json=body).status_code, n=10)
