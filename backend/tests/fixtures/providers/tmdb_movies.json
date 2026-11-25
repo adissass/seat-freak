@@ -1,0 +1,82 @@
+{
+ "source": "tmdb",
+ "retrieved_at": "2026-11-17T21:30:39Z",
+ "note": "Trimmed to the fields backend/clients/tmdb.py reads. TMDB provides metadata only, never ticket prices or showtimes.",
+ "now_playing": {
+  "endpoint": "GET /3/movie/now_playing?region=US&page=1",
+  "total_results": 516,
+  "results": [
+   {
+    "id": 1400837,
+    "title": "Other Mommy",
+    "original_title": "Other Mommy",
+    "overview": "Young Bela forms a relationship with a sinister entity in her home that looks uncannily like her own mother, drawing her into a terrifying and increasingly dark world.",
+    "poster_path": "/fGRNCssTRrhYZxNzykGGCoMsAVq.jpg",
+    "backdrop_path": "/smZ8BT4Vzw4iCEppTLCnN8jNYtn.jpg",
+    "release_date": "2026-10-09",
+    "vote_average": 6.412,
+    "vote_count": 471,
+    "original_language": "en",
+    "genre_ids": [
+     27
+    ]
+   },
+   {
+    "id": 1294189,
+    "title": "The Mongoose",
+    "original_title": "The Mongoose",
+    "overview": "A falsely accused war hero with nothing to lose leads police on an epic televised cross-country car chase, helped by members of his former Special Forces Army battalion and closely monitored by a fascinated public rooting for his safe getaway.",
+    "poster_path": "/eSS5mvSG84UUuvtbHel5Yu3Wik4.jpg",
+    "backdrop_path": "/bySCyjQXNPgsnLTlgJpSMnRazPD.jpg",
+    "release_date": "2026-10-30",
+    "vote_average": 6.298,
+    "vote_count": 191,
+    "original_language": "en",
+    "genre_ids": [
+     28,
+     53
+    ]
+   },
+   {
+    "id": 1381071,
+    "title": "Godzilla Minus Zero",
+    "original_title": "ゴジラ-0.0",
+    "overview": "War reduced Japan to zero, and Godzilla plunged it into minus. Two years have passed since then, and the country has faced agonizing struggles to achieve recovery and finally reclaim its daily life. Just as humanity managed to cling to a hard-won peace, a new threat strikes, crushing hope in an instant. There is no third time. Everything ends here.",
+    "poster_path": "/hSmIJluOJmTWvJs4d7kHRxjc8s8.jpg",
+    "backdrop_path": "/oqrYIDH4tvfEzPe1yqT4jzmAWHQ.jpg",
+    "release_date": "2026-11-03",
+    "vote_average": 7.678,
+    "vote_count": 242,
+    "original_language": "ja",
+    "genre_ids": [
+     878,
+     27,
+     28
+    ]
+   }
+  ]
+ },
+ "movie": {
+  "endpoint": "GET /3/movie/1400837",
+  "body": {
+   "id": 1400837,
+   "imdb_id": "tt36586020",
+   "title": "Other Mommy",
+   "original_title": "Other Mommy",
+   "overview": "Young Bela forms a relationship with a sinister entity in her home that looks uncannily like her own mother, drawing her into a terrifying and increasingly dark world.",
+   "poster_path": "/fGRNCssTRrhYZxNzykGGCoMsAVq.jpg",
+   "backdrop_path": "/smZ8BT4Vzw4iCEppTLCnN8jNYtn.jpg",
+   "release_date": "2026-10-07",
+   "runtime": 93,
+   "vote_average": 6.407,
+   "vote_count": 472,
+   "original_language": "en",
+   "genres": [
+    {
+     "id": 27,
+     "name": "Horror"
+    }
+   ]
+  }
+ }
+}
