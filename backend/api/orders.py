@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
+from hashlib import sha256
 from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -50,7 +51,7 @@ def _out(order: Order) -> OrderOut:
 
 def _replay(db: Session, user_id: int, key: str, body: OrderIn, response: Response) -> OrderOut | None:
     """The order already created with this key, if any; a key reused for a different order is a 409."""
-    order = db.scalar(_query().where(Order.user_id == user_id, Order.idempotency_key == key))
+    order = db.scalar(_query().where(Order.user_id == user_id, Order.idempotency_key == key).execution_options(populate_existing=True))
     if order is None:
         return None
     if (order.listing_id, order.quantity) != (body.listing_id, body.quantity):
@@ -59,8 +60,16 @@ def _replay(db: Session, user_id: int, key: str, body: OrderIn, response: Respon
     return _out(order)
 
 
-@router.post("", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=OrderOut, status_code=status.HTTP_201_CREATED,
+             responses={200: {"model": OrderOut, "description": "Existing order replayed for this user and key"},
+                        409: {"description": "Key reused with different details, or offer unavailable"}})
 def create_order(body: OrderIn, user: CurrentUser, db: DB, response: Response, key: IdempotencyKey = None) -> OrderOut:
+    if key is not None:
+        # Serialize this exact user/key before validation; a hash collision only
+        # delays an unrelated request because replay still compares the full key.
+        digest = sha256(f"seatfreak.orders:{user.id}:{key}".encode()).digest()
+        lock_id = int.from_bytes(digest[:8], byteorder="big", signed=True)
+        db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": lock_id})
     if key is not None and (replayed := _replay(db, user.id, key, body, response)):
         return replayed
     listing = db.scalar(
@@ -89,7 +98,10 @@ def create_order(body: OrderIn, user: CurrentUser, db: DB, response: Response, k
             db.commit()
         except IntegrityError:
             db.rollback()
-            return _replay(db, user.id, key, body, response)
+            replayed = _replay(db, user.id, key, body, response)
+            if replayed is None:
+                raise
+            return replayed
     return _out(db.scalar(_query().where(Order.id == order.id)))
 
 

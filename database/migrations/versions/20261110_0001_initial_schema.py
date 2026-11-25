@@ -354,7 +354,8 @@ def upgrade() -> None:
     op.create_index('ix_price_alerts_pending', 'price_alerts', ['event_id', 'movie_id'], unique=False, postgresql_where=sa.text('is_active AND triggered_at IS NULL'))
     op.create_index(op.f('ix_price_alerts_user_id'), 'price_alerts', ['user_id'], unique=False)
     op.execute(CURRENT_LISTINGS)
-    sources = sa.table("sources", sa.column("code"), sa.column("name"), sa.column("kind"))
+    sources = sa.table("sources", sa.column("code", sa.String(32)),
+                       sa.column("name", sa.String(100)), sa.column("kind", sa.String(16)))
     op.bulk_insert(sources, SOURCES)
 
 

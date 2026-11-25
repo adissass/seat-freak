@@ -20,7 +20,7 @@ The implemented backend supports event/movie discovery, source listings, account
 
 Revision `0008` adds the booking schema and [typed handoff](docs/booking-api-contract.md), including screening-to-event links. Booking routes/services and UI remain follow-up work.
 
-The React frontend currently runs independently on fictional fixtures. It supports discovery, seller comparison, session-only saved events, and simulated checkout. It makes no backend requests. The HTML toolkit is retained as the original visual reference.
+The React frontend supports an explicit API mode for events, movie catalogs and showtimes, seller comparison, authentication, persisted saved items, price alerts, and simulated orders/receipts. A separate demo mode retains fictional fixtures and session-only state. The HTML toolkit is retained as the original visual reference.
 
 ## Brand Commitments
 
@@ -33,3 +33,5 @@ The repository contains API schemas, seed data, an HTML design reference, and a 
 ## Open Decisions
 
 The lifecycle defaults from #2 need explicit review when implementing #47. Assigned/GA selection, holds, simulated payments, owned tickets, resale and admin flows are milestone scope. Demo receipts and saved items reset on reload; no real payments or reservations occur.
+
+Legacy API checkout retains a purchase identity across refreshes and safely retries uncertain selection orders. Separate intentional purchases receive new keys. These orders do not allocate local tickets or implement the planned booking flow.
