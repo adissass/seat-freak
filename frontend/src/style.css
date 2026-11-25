@@ -1455,7 +1455,7 @@ dd {
 }
 
 /* Movies (#10) */
-.movies-grid {
+.demo-movies-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 44px 26px;
@@ -1588,7 +1588,7 @@ img.movie-poster {
   padding: 0;
   margin-top: 12px;
 }
-.showtime-row {
+.showtime-rows > .showtime-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -1615,7 +1615,7 @@ img.movie-poster {
   color: var(--muted-foreground);
 }
 @media (max-width: 1100px) {
-  .movies-grid {
+  .demo-movies-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 36px 20px;
   }
@@ -1625,7 +1625,7 @@ img.movie-poster {
   }
 }
 @media (max-width: 760px) {
-  .movies-grid {
+  .demo-movies-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .showtime-filters {
@@ -1642,10 +1642,10 @@ img.movie-poster {
   .nav-short {
     display: inline;
   }
-  .showtime-row {
+  .showtime-rows > .showtime-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .showtime-row .showtime-price {
+  .showtime-rows > .showtime-row .showtime-price {
     grid-column: 1 / -1;
     text-align: left;
   }

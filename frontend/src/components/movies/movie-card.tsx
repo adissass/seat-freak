@@ -30,7 +30,7 @@ export function MovieCard({ movie }: { movie: Movie }) {
           <span className="movie-muted">Genres not listed</span>
         )}
       </div>
-      <Button variant="outline" className="w-full" nativeButton={false} render={<Link to={`/movies/${movie.id}`} />}>
+      <Button role="link" variant="outline" className="w-full" nativeButton={false} render={<Link to={`/movies/${movie.id}`} />}>
         Showtimes
         <ArrowRight data-icon="inline-end" />
       </Button>

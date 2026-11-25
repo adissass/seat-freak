@@ -251,7 +251,7 @@ export function MovieNotFound() {
         title="This movie isn’t showing."
         description="We couldn’t find that movie in the demo lineup."
         action={
-          <Button render={<Link to="/movies" />} nativeButton={false}>
+          <Button role="link" render={<Link to="/movies" />} nativeButton={false}>
             Browse movies
             <ArrowRight data-icon="inline-end" />
           </Button>

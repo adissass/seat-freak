@@ -16,7 +16,7 @@ import { useAsync } from "@/lib/use-async";
 
 export function MovieGridSkeleton() {
   return (
-    <div className="movies-grid" aria-busy="true" aria-label="Loading movies">
+    <div className="demo-movies-grid" aria-busy="true" aria-label="Loading movies">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="movie-card">
           <Skeleton className="movie-poster" />
@@ -94,7 +94,7 @@ export function MoviesPage() {
       {result.status === "error" && <LoadError what="movies" onRetry={result.retry} />}
       {result.status === "ready" &&
         (result.data.length ? (
-          <div className="movies-grid">
+          <div className="demo-movies-grid">
             {result.data.map((movie) => (
               <MovieCard key={movie.id} movie={movie} />
             ))}

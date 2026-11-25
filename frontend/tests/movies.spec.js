@@ -101,7 +101,7 @@ test("unsupported radius values in the URL fall back to the default distance", a
 test("invalid movie ids and locations recover without a backend", async ({ page }, testInfo) => {
   await page.goto("/movies/not-a-movie");
   await expect(page.getByText("This movie isn’t showing.")).toBeVisible();
-  await page.getByRole("button", { name: "Browse movies" }).click();
+  await page.getByRole("link", { name: "Browse movies" }).click();
   await expect(page).toHaveURL(/\/movies$/);
 
   await page.goto("/movies/night-shift");
