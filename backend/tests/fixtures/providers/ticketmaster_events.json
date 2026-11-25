@@ -1,0 +1,508 @@
+{
+ "source": "ticketmaster",
+ "endpoint": "GET /discovery/v2/events.json (latlong Blacksburg, radius 50 mi, 30 days)",
+ "retrieved_at": "2026-11-17T21:30:39Z",
+ "page": {
+  "totalElements": 22
+ },
+ "note": "Trimmed to the fields backend/clients/ticketmaster.py reads; links and query strings removed. No events had priceRanges.",
+ "events": [
+  {
+   "id": "vv177ZbyGkXwUnwL",
+   "name": "Jim Henson's Labyrinth: In Concert 40th Anniversary",
+   "url": "https://www.ticketmaster.com/jim-hensons-labyrinth-in-concert-40th-roanoke-virginia-11-20-2026/event/0100639FB2DAAC9F",
+   "dates": {
+    "start": {
+     "localDate": "2026-11-20",
+     "localTime": "20:00:00",
+     "dateTime": "2026-11-21T01:00:00Z",
+     "dateTBD": false,
+     "dateTBA": false,
+     "timeTBA": false,
+     "noSpecificTime": false
+    },
+    "timezone": "America/New_York",
+    "status": {
+     "code": "onsale"
+    },
+    "spanMultipleDays": false
+   },
+   "classifications": [
+    {
+     "primary": true,
+     "segment": {
+      "id": "KZFzniwnSyZfZ7v7nn",
+      "name": "Film"
+     },
+     "genre": {
+      "id": "KnvZfZ7vAkF",
+      "name": "Family"
+     },
+     "subGenre": {
+      "id": "KZazBEonSMnZfZ7vFlt",
+      "name": "Miscellaneous"
+     },
+     "type": {
+      "id": "KZAyXgnZfZ7v7nI",
+      "name": "Undefined"
+     },
+     "subType": {
+      "id": "KZFzBErXgnZfZ7v7lJ",
+      "name": "Undefined"
+     },
+     "family": false
+    }
+   ],
+   "priceRanges": null,
+   "images": [
+    {
+     "url": "https://s1.ticketm.net/dam/a/c0e/fba71797-4f68-4f49-afa8-07d5422b4c0e_SOURCE",
+     "width": 2426
+    }
+   ],
+   "_embedded": {
+    "venues": [
+     {
+      "id": "KovZ917As-0",
+      "name": "Berglund Performing Arts Theatre",
+      "postalCode": "24016",
+      "city": {
+       "name": "Roanoke"
+      },
+      "state": {
+       "name": "Virginia",
+       "stateCode": "VA"
+      },
+      "country": {
+       "name": "United States Of America",
+       "countryCode": "US"
+      },
+      "address": {
+       "line1": "710 Williamson Rd NE"
+      },
+      "location": {
+       "longitude": "-79.93570100",
+       "latitude": "37.27907000"
+      },
+      "url": "https://www.ticketmaster.com/berglund-performing-arts-theatre-tickets-roanoke/venue/9476"
+     }
+    ],
+    "attractions": [
+     {
+      "id": "K8vZ9173qL0",
+      "name": "Jim Henson's Labyrinth",
+      "url": "https://www.ticketmaster.com/jim-hensons-labyrinth-tickets/artist/1992228",
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nn",
+         "name": "Film"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "Z7r9jZ1AAZMod",
+   "name": "Virginia Tech Hokies Mens Basketball vs. Old Dominion Monarchs Mens Basketball",
+   "url": "https://www.ticketmaster.com/event/Z7r9jZ1AAZMod",
+   "dates": {
+    "start": {
+     "localDate": "2026-11-27",
+     "localTime": "17:00:00",
+     "dateTime": "2026-11-27T22:00:00Z",
+     "dateTBD": false,
+     "dateTBA": false,
+     "timeTBA": false,
+     "noSpecificTime": false
+    },
+    "status": {
+     "code": "onsale"
+    },
+    "spanMultipleDays": false
+   },
+   "classifications": [
+    {
+     "primary": true,
+     "segment": {
+      "id": "KZFzniwnSyZfZ7v7nE",
+      "name": "Sports"
+     },
+     "genre": {
+      "id": "KnvZfZ7vAde",
+      "name": "Basketball"
+     },
+     "subGenre": {
+      "id": "KZazBEonSMnZfZ7vFJv",
+      "name": "College"
+     },
+     "family": false
+    }
+   ],
+   "priceRanges": null,
+   "images": [
+    {
+     "url": "https://s1.ticketm.net/dam/a/0d1/f7536ab6-3f8f-4869-8029-9c821069b0d1_SOURCE",
+     "width": 2048
+    }
+   ],
+   "_embedded": {
+    "venues": [
+     {
+      "id": "ZFr9jZ7eAF",
+      "name": "Cassell Coliseum",
+      "postalCode": "24061",
+      "city": {
+       "name": "Blacksburg"
+      },
+      "state": {
+       "name": "Virginia",
+       "stateCode": "VA"
+      },
+      "country": {
+       "name": "United States Of America",
+       "countryCode": "US"
+      },
+      "address": {
+       "line2": "Blacksburg, VA"
+      },
+      "location": {
+       "longitude": "-80.414902000",
+       "latitude": "37.228600000"
+      },
+      "url": null
+     }
+    ],
+    "attractions": [
+     {
+      "id": "K8vZ9171lh7",
+      "name": "Virginia Tech Hokies Mens Basketball",
+      "url": "https://www.ticketmaster.com/virginia-tech-hokies-mens-basketball-tickets/artist/845833",
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nE",
+         "name": "Sports"
+        }
+       }
+      ]
+     },
+     {
+      "id": "K8vZ9171rP7",
+      "name": "Old Dominion Monarchs Basketball",
+      "url": "https://www.ticketmaster.com/old-dominion-monarchs-basketball-tickets/artist/844632",
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nE",
+         "name": "Sports"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "Z7r9jZ1A7qIay",
+   "name": "Virginia Tech Hokies Football vs. Virginia Cavaliers Football",
+   "url": "https://www.ticketmaster.com/event/Z7r9jZ1A7qIay",
+   "dates": {
+    "start": {
+     "localDate": "2026-11-28",
+     "dateTBD": false,
+     "dateTBA": false,
+     "timeTBA": true,
+     "noSpecificTime": false
+    },
+    "status": {
+     "code": "onsale"
+    },
+    "spanMultipleDays": false
+   },
+   "classifications": [
+    {
+     "primary": true,
+     "segment": {
+      "id": "KZFzniwnSyZfZ7v7nE",
+      "name": "Sports"
+     },
+     "genre": {
+      "id": "KnvZfZ7vAdE",
+      "name": "Football"
+     },
+     "subGenre": {
+      "id": "KZazBEonSMnZfZ7vFE6",
+      "name": "College"
+     },
+     "family": false
+    }
+   ],
+   "priceRanges": null,
+   "images": [
+    {
+     "url": "https://s1.ticketm.net/dam/a/ba7/010c5fe9-5c49-4992-a954-d326346a9ba7_SOURCE",
+     "width": 2048
+    }
+   ],
+   "_embedded": {
+    "venues": [
+     {
+      "id": "Z6r9jZ1vee",
+      "name": "Lane Stadium",
+      "postalCode": "24060",
+      "city": {
+       "name": "Blacksburg"
+      },
+      "state": {
+       "name": "Virginia",
+       "stateCode": "VA"
+      },
+      "country": {
+       "name": "United States Of America",
+       "countryCode": "US"
+      },
+      "address": {
+       "line1": "Stadium Rd"
+      },
+      "location": {
+       "longitude": "-80.429001000",
+       "latitude": "37.255600000"
+      },
+      "url": null
+     }
+    ],
+    "attractions": [
+     {
+      "id": "K8vZ9171Jn7",
+      "name": "Virginia Tech Hokies College Football",
+      "url": "https://www.ticketmaster.com/virginia-tech-hokies-college-football-tickets/artist/832894",
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nE",
+         "name": "Sports"
+        }
+       }
+      ]
+     },
+     {
+      "id": "K8vZ9175ujV",
+      "name": "University of Virginia Cavaliers Football",
+      "url": "https://www.ticketmaster.com/university-of-virginia-cavaliers-football-tickets/artist/837318",
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nE",
+         "name": "Sports"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "Z7r9jZ1AA7KO4",
+   "name": "Virginia Tech Hokies Womens Basketball vs. Campbell Fighting Camels Womens Basketball",
+   "url": "https://www.ticketmaster.com/event/Z7r9jZ1AA7KO4",
+   "dates": {
+    "start": {
+     "localDate": "2026-12-13",
+     "localTime": "17:00:00",
+     "dateTime": "2026-12-13T22:00:00Z",
+     "dateTBD": false,
+     "dateTBA": false,
+     "timeTBA": false,
+     "noSpecificTime": false
+    },
+    "status": {
+     "code": "onsale"
+    },
+    "spanMultipleDays": false
+   },
+   "classifications": [
+    {
+     "primary": true,
+     "segment": {
+      "id": "KZFzniwnSyZfZ7v7nE",
+      "name": "Sports"
+     },
+     "genre": {
+      "id": "KnvZfZ7vAde",
+      "name": "Basketball"
+     },
+     "subGenre": {
+      "id": "KZazBEonSMnZfZ7vFJv",
+      "name": "College"
+     },
+     "family": false
+    }
+   ],
+   "priceRanges": null,
+   "images": [
+    {
+     "url": "https://s1.ticketm.net/dam/a/8b9/cbec8e0b-8b84-4df6-bba3-b580cb3738b9_SOURCE",
+     "width": 2048
+    }
+   ],
+   "_embedded": {
+    "venues": [
+     {
+      "id": "ZFr9jZ7eAF",
+      "name": "Cassell Coliseum",
+      "postalCode": "24061",
+      "city": {
+       "name": "Blacksburg"
+      },
+      "state": {
+       "name": "Virginia",
+       "stateCode": "VA"
+      },
+      "country": {
+       "name": "United States Of America",
+       "countryCode": "US"
+      },
+      "address": {
+       "line2": "Blacksburg, VA"
+      },
+      "location": {
+       "longitude": "-80.414902000",
+       "latitude": "37.228600000"
+      },
+      "url": null
+     }
+    ],
+    "attractions": [
+     {
+      "id": "K8vZ917481V",
+      "name": "Virginia Tech Hokies Womens Basketball",
+      "url": "https://www.ticketmaster.com/virginia-tech-hokies-womens-basketball-tickets/artist/855948",
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nE",
+         "name": "Sports"
+        }
+       }
+      ]
+     },
+     {
+      "id": "Z7r9jZao4d",
+      "name": "Campbell Fighting Camels Womens Basketball",
+      "url": null,
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nJ",
+         "name": "Music"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "Z7r9jZ1AAev88",
+   "name": "Virginia Tech Hokies Womens Basketball vs. Campbell Fighting Camels Womens Basketball",
+   "url": "https://www.ticketmaster.com/event/Z7r9jZ1AAev88",
+   "dates": {
+    "start": {
+     "localDate": "2026-12-13",
+     "dateTBD": false,
+     "dateTBA": false,
+     "timeTBA": true,
+     "noSpecificTime": false
+    },
+    "status": {
+     "code": "onsale"
+    },
+    "spanMultipleDays": false
+   },
+   "classifications": [
+    {
+     "primary": true,
+     "segment": {
+      "id": "KZFzniwnSyZfZ7v7nE",
+      "name": "Sports"
+     },
+     "genre": {
+      "id": "KnvZfZ7vAde",
+      "name": "Basketball"
+     },
+     "subGenre": {
+      "id": "KZazBEonSMnZfZ7vFJv",
+      "name": "College"
+     },
+     "family": false
+    }
+   ],
+   "priceRanges": null,
+   "images": [
+    {
+     "url": "https://s1.ticketm.net/dam/a/8b9/cbec8e0b-8b84-4df6-bba3-b580cb3738b9_SOURCE",
+     "width": 2048
+    }
+   ],
+   "_embedded": {
+    "venues": [
+     {
+      "id": "ZFr9jZ7eAF",
+      "name": "Cassell Coliseum",
+      "postalCode": "24061",
+      "city": {
+       "name": "Blacksburg"
+      },
+      "state": {
+       "name": "Virginia",
+       "stateCode": "VA"
+      },
+      "country": {
+       "name": "United States Of America",
+       "countryCode": "US"
+      },
+      "address": {
+       "line2": "Blacksburg, VA"
+      },
+      "location": {
+       "longitude": "-80.414902000",
+       "latitude": "37.228600000"
+      },
+      "url": null
+     }
+    ],
+    "attractions": [
+     {
+      "id": "K8vZ917481V",
+      "name": "Virginia Tech Hokies Womens Basketball",
+      "url": "https://www.ticketmaster.com/virginia-tech-hokies-womens-basketball-tickets/artist/855948",
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nE",
+         "name": "Sports"
+        }
+       }
+      ]
+     },
+     {
+      "id": "Z7r9jZao4d",
+      "name": "Campbell Fighting Camels Womens Basketball",
+      "url": null,
+      "classifications": [
+       {
+        "segment": {
+         "id": "KZFzniwnSyZfZ7v7nJ",
+         "name": "Music"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
