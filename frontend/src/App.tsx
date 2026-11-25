@@ -5,6 +5,8 @@ import { DiscoverPage } from "@/pages/discover-page";
 import { EventPage, NotFound } from "@/pages/event-page";
 import { CheckoutPage, ConfirmationPage } from "@/pages/checkout-page";
 import { ComponentsPage } from "@/pages/components-page";
+import { MoviesPage } from "@/pages/movies-page";
+import { MoviePage } from "@/pages/movie-page";
 import { configurationError, dataMode } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth-context";
 import { WatchlistProvider } from "@/components/api-common";
@@ -79,6 +81,8 @@ function DemoApp() {
             <Route path="events/:eventId" element={<EventPage />} />
             <Route path="checkout/:eventId" element={<CheckoutPage />} />
             <Route path="confirmation" element={<ConfirmationPage />} />
+            <Route path="movies" element={<MoviesPage />} />
+            <Route path="movies/:movieId" element={<MoviePage />} />
             <Route path="components" element={<ComponentsPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>

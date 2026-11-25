@@ -159,6 +159,8 @@ Freshness rules:
 | `TMDB_TOKEN` | themoviedb.org → Settings → API → "API Read Access Token" |
 | `MOVIEGLU_API_KEY`, `MOVIEGLU_CLIENT`, `MOVIEGLU_AUTHORIZATION` | developer.movieglu.com |
 
+What each provider actually returns for the demo area (prices, timezones, TBA events, sandbox limits) is in [`docs/provider-coverage.md`](docs/provider-coverage.md).
+
 ### Run the tests
 
 ```bash
