@@ -5,9 +5,11 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import event as sa_event
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
 
 from backend.clients.types import EventData, PerformerData, PriceData, VenueData
+from backend.db import Base
 from backend.models import Event, EventSource, Performer, TicketListing, Venue
 from backend.services.queries import search_events
 from backend.tests.test_sync import FakeEventSource, make_clients, run
@@ -49,11 +51,19 @@ def test_sync_of_thousands_of_events_is_fast_and_idempotent(db, session_factory)
     assert first_run < 90 and second_run < 90
 
 
-@pytest.fixture
-def bulk(db):
-    counts = generate(db, events=10_000)
+@pytest.fixture(scope="module")
+def bulk(engine):
+    # Read-only benchmarks share committed data, with visibility maps matching a maintained database.
+    with Session(engine) as db:
+        counts = generate(db, events=10_000)
+        db.commit()
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(text("VACUUM ANALYZE"))
     assert counts["events"] >= 10_000
-    return counts
+    yield counts
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables if t.name != "sources")
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
 
 
 def p95(samples: list[float]) -> float:
@@ -106,3 +116,26 @@ def test_search_uses_date_and_listing_indexes(db, bulk):
     assert {"ix_events_starts_at", "ix_ticket_listings_event_history"} <= indexes
     assert not any(n["Node Type"] == "Seq Scan" and n.get("Relation Name") in {"events", "ticket_listings"}
                    for n in plan_nodes(plan[0]["Plan"]))
+
+
+@pytest.mark.parametrize("filters", [
+    {"category": "Music", "max_price": 40},
+    {"q": "Festival", "sort": "price", "order": "desc"},
+])
+def test_broad_search_stays_below_default_jit_threshold(db, bulk, filters):
+    captured = []
+    db.connection()  # Start the fixture savepoint before recording SQL to EXPLAIN.
+
+    def capture(conn, cursor, statement, params, context, executemany):
+        captured.append((statement, params))
+
+    sa_event.listen(db.get_bind(), "before_cursor_execute", capture)
+    try:
+        search_events(db, **(dict(q=None, city=None, state=None, start=datetime.now(UTC), end=None,
+                                 category=None, max_price=None, sort="date", order="asc", limit=20, offset=0) | filters))
+    finally:
+        sa_event.remove(db.get_bind(), "before_cursor_execute", capture)
+    for statement, params in captured:
+        plan = db.connection().exec_driver_sql(f"EXPLAIN (FORMAT JSON) {statement}", params).scalar_one()
+        # Excessive correlated availability costs trigger JIT on CI's PostgreSQL build.
+        assert plan[0]["Plan"]["Total Cost"] < 100_000
