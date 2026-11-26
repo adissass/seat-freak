@@ -1,9 +1,12 @@
 """Boundary and hostile inputs across every endpoint: nothing may produce a 500."""
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from backend.config import get_settings
 from backend.schemas.common import MAX_ID, MAX_OFFSET
 
 HUGE = MAX_ID + 1
@@ -98,12 +101,19 @@ def test_far_future_start_returns_nothing(client, catalog):
     ({"lat": 90.0001, "lon": 0}, 422), ({"lat": 0, "lon": -180.0001}, 422),
     ({"radius_miles": 0}, 422), ({"radius_miles": 200}, 200), ({"radius_miles": 200.1}, 422),
     ({"zip": "2406"}, 422), ({"zip": "24060-1234"}, 200), ({"zip": "abcde"}, 422),
-    ({"day": date.today().isoformat()}, 200), ({"day": (date.today() + timedelta(days=366)).isoformat()}, 200),
-    ({"day": (date.today() + timedelta(days=400)).isoformat()}, 422), ({"day": "9999-12-31"}, 422),
+    ({"day": 0}, 200), ({"day": 366}, 200),
+    ({"day": 400}, 422), ({"day": "9999-12-31"}, 422),
     ({"day": "0001-01-01"}, 422),
 ])
 def test_location_and_day_bounds(client, catalog, route, params, status):
-    assert client.get(route.format(id=catalog["movie"].id), params=params).status_code == status
+    # UTC and Eastern dates differ here; bounds follow the API's local calendar.
+    instant = datetime(2026, 11, 26, 2, tzinfo=UTC)
+    today = instant.astimezone(ZoneInfo(get_settings().local_timezone)).date()
+    if isinstance(params.get("day"), int):
+        params = {**params, "day": (today + timedelta(days=params["day"])).isoformat()}
+    with patch("backend.api.movies.datetime", wraps=datetime) as clock:
+        clock.now.side_effect = lambda tz: instant.astimezone(tz)
+        assert client.get(route.format(id=catalog["movie"].id), params=params).status_code == status
 
 
 def test_poles_and_antimeridian_find_nothing_nearby(client, catalog):
