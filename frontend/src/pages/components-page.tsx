@@ -21,6 +21,19 @@ import { SellerComparison } from "@/components/events/seller-comparison";
 import { OrderSummary } from "@/components/events/order-summary";
 import { PageState } from "@/components/page-state";
 import { events } from "@/data/events";
+import { MovieCard } from "@/components/movies/movie-card";
+import { ShowtimeList } from "@/components/movies/showtime-list";
+import { LoadError } from "@/components/movies/load-error";
+import { MovieGridSkeleton } from "@/pages/movies-page";
+import { movies, theaters, type Showtime } from "@/data/movies";
+import type { TheaterShowtimes } from "@/data/movie-source";
+
+const specimen = (id: string, time: string, format: Showtime["format"], priceCents: number | null) => ({
+  id, movieId: "signal", theaterId: "grandin", day: 0, time, format, priceCents, theater: theaters[2], miles: 26.4, date: "2026-11-20",
+});
+const SPECIMEN_SHOWTIMES: TheaterShowtimes[] = [
+  { theater: theaters[2], miles: 26.4, showtimes: [specimen("spec-1", "19:00", "standard", 1000), specimen("spec-2", "21:45", "imax", null)] },
+];
 
 export function ComponentsPage() {
   const [seller, setSeller] = useState(events[0].listings[0].id);
@@ -149,6 +162,32 @@ export function ComponentsPage() {
         <div className="library-summary">
           <OrderSummary listing={listing} quantity={quantity} />
         </div>
+      </section>
+      <section className="library-section" aria-labelledby="library-movies">
+        <h2 id="library-movies">Movies, too.</h2>
+        <p>
+          Movie cards fall back to a branded poster, and showtimes keep an unknown price visible instead of
+          showing zero.
+        </p>
+        <div className="library-grid product-previews movie-previews">
+          <MovieCard movie={movies[1]} />
+          <MovieCard movie={movies[5]} />
+          <div>
+            <ShowtimeList theaters={SPECIMEN_SHOWTIMES} />
+          </div>
+        </div>
+        <Tabs defaultValue="movies-loading">
+          <TabsList aria-label="Movie state previews">
+            <TabsTrigger value="movies-loading">Movie grid placeholder</TabsTrigger>
+            <TabsTrigger value="movies-error">Showtimes failure</TabsTrigger>
+          </TabsList>
+          <TabsContent value="movies-loading">
+            <MovieGridSkeleton />
+          </TabsContent>
+          <TabsContent value="movies-error">
+            <LoadError what="showtimes" onRetry={() => setFeedback("Retry requested (specimen).")} />
+          </TabsContent>
+        </Tabs>
       </section>
       <section className="library-section">
         <h2>The less glamorous states.</h2>
