@@ -1293,3 +1293,216 @@ test("an in-flight event save cannot repopulate the watchlist after logout", asy
     page.getByRole("heading", { name: event.name, exact: true }),
   ).toHaveCount(0);
 });
+
+test("movie catalog saves return through sign-in and stay synchronized with details and mixed saved items", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  state.saved = [
+    {
+      id: 6,
+      item_type: "event",
+      event: { ...event, id: movie.id },
+      movie: null,
+    },
+  ];
+  state.nextSavedId = 7;
+  await page.goto("/movies?q=Database");
+  await page
+    .getByRole("link", { name: `Sign in to save ${movie.title}`, exact: true })
+    .click();
+  await expect(page).toHaveURL(/returnTo=%2Fmovies%3Fq%3DDatabase/);
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("/movies?q=Database");
+  await page
+    .getByRole("button", { name: `Save ${movie.title}`, exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: `Unsave ${movie.title}`, exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: `Unsave ${movie.title}`, exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("movie-catalog-saved.png"),
+    fullPage: true,
+  });
+  await page.getByRole("link", { name: "Find showtimes", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Unsave", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("link", { name: "All movies", exact: true }).click();
+  await page
+    .getByRole("button", { name: `Save ${movie.title}`, exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: `Unsave ${movie.title}`, exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("link", { name: "Saved", exact: true }).click();
+  await expect(page.locator(".event-card")).toHaveCount(2);
+  await expect(
+    page.getByRole("button", { name: `Unsave ${movie.title}`, exact: true }),
+  ).toHaveCount(0);
+  await page
+    .locator(".events-grid > div")
+    .filter({ hasText: movie.title })
+    .getByRole("button", { name: "Remove saved item", exact: true })
+    .click();
+  await expect(page.locator(".event-card")).toHaveCount(1);
+  await expect(page.locator(".event-card")).toContainText(event.name);
+  expect(state.saved.map((item) => item.item_type)).toEqual(["event"]);
+  await page.getByRole("link", { name: "Movies", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: `Save ${movie.title}`, exact: true }),
+  ).toBeEnabled();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("movie catalog mutation failures and duplicate saves keep server-selected state and allow retry", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  await login(page, "/movies");
+  let failure = true,
+    duplicate = false;
+  await page.route("**/api/watchlist", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    if (failure)
+      return route.fulfill({ status: 503, json: { detail: "unavailable" } });
+    if (duplicate) {
+      state.saved = [{ id: 5, item_type: "movie", event: null, movie }];
+      return route.fulfill({
+        status: 409,
+        json: { detail: "Already in your watchlist" },
+      });
+    }
+    return route.fallback();
+  });
+  await page
+    .getByRole("button", { name: `Save ${movie.title}`, exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("server couldn’t");
+  await expect(
+    page.getByRole("button", { name: `Save ${movie.title}`, exact: true }),
+  ).toBeEnabled();
+  expect(state.saved).toHaveLength(0);
+  failure = false;
+  duplicate = true;
+  await page
+    .getByRole("button", { name: `Save ${movie.title}`, exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Already in your watchlist",
+  );
+  await expect(
+    page.getByRole("button", { name: `Unsave ${movie.title}`, exact: true }),
+  ).toBeEnabled();
+  let removeFails = true;
+  await page.route("**/api/watchlist/5", (route) =>
+    removeFails
+      ? route.fulfill({ status: 503, json: { detail: "unavailable" } })
+      : route.fallback(),
+  );
+  await page
+    .getByRole("button", { name: `Unsave ${movie.title}`, exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("server couldn’t");
+  await expect(
+    page.getByRole("button", { name: `Unsave ${movie.title}`, exact: true }),
+  ).toBeEnabled();
+  await page.screenshot({
+    path: info.outputPath("movie-catalog-unsave-error.png"),
+    fullPage: true,
+  });
+  removeFails = false;
+  await page
+    .getByRole("button", { name: `Unsave ${movie.title}`, exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: `Save ${movie.title}`, exact: true }),
+  ).toBeEnabled();
+  expect(state.saved).toHaveLength(0);
+});
+
+test("unavailable movies and expired catalog sessions do not produce false saves or expose another account", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.route("**/api/movies?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [{ ...movie, poster_url: null, release_date: null, genres: [] }],
+        total: 1,
+        offset: 0,
+        limit: 20,
+      },
+    }),
+  );
+  await login(page, "/movies");
+  await expect(page.getByText("Release date unavailable")).toBeVisible();
+  await expect(page.getByText("Genre unavailable")).toBeVisible();
+  let expired = false;
+  await page.route("**/api/watchlist", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: expired ? 401 : 404,
+          json: { detail: expired ? "Not authenticated" : "Movie not found" },
+        })
+      : route.fallback(),
+  );
+  await page
+    .getByRole("button", { name: `Save ${movie.title}`, exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("Movie not found");
+  await expect(
+    page.getByRole("button", { name: `Save ${movie.title}`, exact: true }),
+  ).toBeEnabled();
+  expect(state.saved).toHaveLength(0);
+  expired = true;
+  await page
+    .getByRole("button", { name: `Save ${movie.title}`, exact: true })
+    .click();
+  await expect(
+    page.getByRole("link", {
+      name: `Sign in to save ${movie.title}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+  await page.unroute("**/api/watchlist");
+  state.user = { ...user, id: 2, display_name: "Another movie fan" };
+  state.saved = [];
+  await login(page, "/movies");
+  await expect(
+    page.getByRole("button", { name: `Save ${movie.title}`, exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("link", { name: "Saved", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Nothing saved. Yet." }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  await page.route("**/api/movies/2", (route) =>
+    route.fulfill({ status: 404, json: { detail: "Movie not found" } }),
+  );
+  await page.goto("/movies/2");
+  await expect(page.getByRole("alert")).toContainText("Movie not found");
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toHaveCount(0);
+});

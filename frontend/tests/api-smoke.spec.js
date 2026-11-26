@@ -928,15 +928,49 @@ test("saved events persist beside movies and remain isolated between real accoun
     sessionStorage.getItem("seatfreak.accessToken"),
   );
   const headers = { Authorization: `Bearer ${token}` };
-  expect(
-    (
-      await request.post(`${target}/watchlist`, {
-        headers,
-        data: { movie_id: movie.id },
-      })
-    ).status(),
-  ).toBe(201);
-  // The movie was added outside this tab; reload to restore both server bookmarks.
+  await page.goto("/movies");
+  const movieCard = page
+    .locator(".event-card")
+    .filter({
+      has: page.getByRole("heading", { name: movie.title, exact: true }),
+    });
+  await movieCard
+    .getByRole("button", { name: `Save ${movie.title}`, exact: true })
+    .click();
+  await expect(
+    movieCard.getByRole("button", {
+      name: `Unsave ${movie.title}`,
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(
+    movieCard.getByRole("button", {
+      name: `Unsave ${movie.title}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await movieCard
+    .locator("img")
+    .evaluateAll((images) =>
+      Promise.all(images.map((image) => image.decode().catch(() => {}))),
+    );
+  await movieCard.screenshot({
+    path: testInfo.outputPath("movie-catalog-seeded-desktop.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await movieCard.screenshot({
+    path: testInfo.outputPath("movie-catalog-seeded-mobile.png"),
+  });
+  await movieCard
+    .getByRole("link", { name: "Find showtimes", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Restore the mixed server list independently of the catalog/detail controls.
   await page.goto("/saved");
   await expect(page.locator(".event-card")).toHaveCount(2);
   await page.evaluate(() => document.fonts.ready);

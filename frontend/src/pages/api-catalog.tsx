@@ -100,7 +100,13 @@ export function EventTile({ event }: { event: EventSummary }) {
     </article>
   );
 }
-export function MovieTile({ movie }: { movie: Movie }) {
+export function MovieTile({
+  movie,
+  showSave = false,
+}: {
+  movie: Movie;
+  showSave?: boolean;
+}) {
   return (
     <article className="event-card">
       <Link to={`/movies/${id(movie.id)}`} aria-label={`View ${movie.title}`}>
@@ -117,14 +123,22 @@ export function MovieTile({ movie }: { movie: Movie }) {
       <p className="event-location">
         {movie.genres.map((g) => g.name).join(" · ") || "Genre unavailable"}
       </p>
-      <Button
-        role="link"
-        className="movie-details-link"
-        nativeButton={false}
-        render={<Link to={`/movies/${movie.id}`} />}
-      >
-        Find showtimes
-      </Button>
+      <div className="inline-action movie-details-link">
+        <Button
+          role="link"
+          nativeButton={false}
+          render={<Link to={`/movies/${movie.id}`} />}
+        >
+          Find showtimes
+        </Button>
+        {showSave && (
+          <SaveItemButton
+            kind="movie"
+            itemId={movie.id}
+            itemName={movie.title}
+          />
+        )}
+      </div>
     </article>
   );
 }
@@ -301,7 +315,7 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
           <div className={`events-grid ${movies ? "movies-grid" : ""}`}>
             {movies
               ? (result.data.items as Movie[]).map((movie) => (
-                  <MovieTile key={movie.id} movie={movie} />
+                  <MovieTile key={movie.id} movie={movie} showSave />
                 ))
               : (result.data.items as EventSummary[]).map((event) => (
                   <EventTile key={event.id} event={event} />
