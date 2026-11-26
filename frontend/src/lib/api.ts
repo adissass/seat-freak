@@ -130,12 +130,17 @@ export function money(
   value: number | null,
   currency: string | null = "USD",
 ): string {
-  if (value === null || !currency) return "Price unavailable";
-  return (
-    new Intl.NumberFormat("en-US", { style: "currency", currency }).format(
-      value,
-    ) + ` ${currency}`
-  );
+  if (value === null || !Number.isFinite(value) || value < 0 || !currency)
+    return "Price unavailable";
+  try {
+    return (
+      new Intl.NumberFormat("en-US", { style: "currency", currency }).format(
+        value,
+      ) + ` ${currency}`
+    );
+  } catch {
+    return "Price unavailable";
+  }
 }
 export function cents(value: number): number {
   const result = Math.round(value * 100);
@@ -148,7 +153,8 @@ export function when(
   timezone: string | null,
   tba = false,
 ): string {
-  const zone = timezone ?? (tba ? "America/New_York" : "UTC");
+  if (!Number.isFinite(Date.parse(starts))) return "Time unavailable";
+  const zone = safeTimezone(timezone, tba);
   return (
     new Intl.DateTimeFormat("en-US", {
       timeZone: zone,
@@ -156,6 +162,71 @@ export function when(
       ...(tba ? {} : { timeStyle: "short" }),
     }).format(new Date(starts)) + (tba ? " · Time TBA" : ` · ${zone}`)
   );
+}
+
+export function safeTimezone(
+  timezone: string | null,
+  localDay = false,
+): string {
+  const fallback = localDay ? "America/New_York" : "UTC";
+  if (!timezone) return fallback;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    return timezone;
+  } catch {
+    return fallback;
+  }
+}
+
+function zonedDayStart(day: string, addDays = 0): number {
+  const [year, month, date] = day.split("-").map(Number);
+  const wall = Date.UTC(year, month - 1, date + addDays);
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  let at = wall;
+  // Resolve the offset twice because the selected day may cross a DST boundary.
+  for (let i = 0; i < 2; i++) {
+    const parts = formatter.formatToParts(new Date(at));
+    const get = (type: string) =>
+      Number(parts.find((p) => p.type === type)!.value);
+    const local = Date.UTC(
+      get("year"),
+      get("month") - 1,
+      get("day"),
+      get("hour"),
+      get("minute"),
+    );
+    at = wall - (local - at);
+  }
+  return at;
+}
+
+export function eventDateRange(
+  from: string,
+  to: string,
+): { start?: string; end?: string } {
+  for (const day of [from, to].filter(Boolean)) {
+    const parsed = new Date(`${day}T00:00:00Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !Number.isFinite(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== day
+    )
+      throw new ApiError("Choose a valid date.");
+  }
+  if (from && to && from > to)
+    throw new ApiError("End date must be on or after start date.");
+  return {
+    ...(from ? { start: new Date(zonedDayStart(from)).toISOString() } : {}),
+    ...(to ? { end: new Date(zonedDayStart(to, 1) - 1).toISOString() } : {}),
+  };
 }
 export type Page<T> = {
   items: T[];

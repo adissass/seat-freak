@@ -31,6 +31,42 @@ function mockFetch(t, handler) {
   });
 }
 
+test("unusable prices and currencies remain unavailable", async () => {
+  const { money } = await client();
+  for (const value of [null, NaN, Infinity, -1])
+    assert.equal(money(value, "USD"), "Price unavailable");
+  assert.equal(money(10, "???"), "Price unavailable");
+  assert.equal(money(12.5, "USD"), "$12.50 USD");
+});
+
+test("unknown timezones fall back explicitly and bad instants stay unknown", async () => {
+  const { when } = await client();
+  assert.match(when("2026-11-25T18:00:00Z", "Unknown/Place"), /UTC$/);
+  assert.equal(when("invalid", "UTC"), "Time unavailable");
+  assert.match(
+    when("2026-11-25T05:00:00Z", "Unknown/Place", true),
+    /Nov 25.*Time TBA/,
+  );
+});
+
+test("event date ranges include the selected local day across DST", async () => {
+  const { eventDateRange } = await client();
+  assert.deepEqual(eventDateRange("2026-03-08", "2026-03-08"), {
+    start: "2026-03-08T05:00:00.000Z",
+    end: "2026-03-09T03:59:59.999Z",
+  });
+  assert.deepEqual(eventDateRange("2026-11-01", "2026-11-01"), {
+    start: "2026-11-01T04:00:00.000Z",
+    end: "2026-11-02T04:59:59.999Z",
+  });
+  assert.deepEqual(eventDateRange("", ""), {});
+  assert.throws(() => eventDateRange("2026-02-30", ""), /valid date/);
+  assert.throws(
+    () => eventDateRange("2026-11-02", "2026-11-01"),
+    /on or after/,
+  );
+});
+
 async function intentHelpers() {
   const source = await readFile(
     new URL("../src/lib/order-intent.ts", import.meta.url),

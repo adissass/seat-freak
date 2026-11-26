@@ -60,7 +60,7 @@ API-mode routes:
 - `/saved`: persisted saved events and movies.
 - `/alerts`: persisted price alerts with pause, resume, reset, and delete actions.
 - `/checkout/events/:id?listing=...` and `/checkout/movies/:id?listing=...&day=...`:
-  authenticated simulated checkout.
+  legacy simulated selection checkout, retained for compatibility. Discovery no longer links into this flow; seat/GA booking belongs to #32.
 - `/orders` and `/orders/:id`: persisted orders, receipts, and eligible cancellations.
 
 Browsing is public. Protected actions return users to the intended page after
@@ -75,7 +75,7 @@ USD checkout uses integer cents for preview arithmetic and the server's persiste
 total for receipts. Other currencies remain visible but cannot be checked out.
 Unavailable sources cannot be selected; the backend still validates every order.
 
-Apply migrations through `0008` before using checkout. Each confirmation sends an
+Apply current migrations (`alembic upgrade head`) before using legacy checkout. Each confirmation sends an
 `Idempotency-Key`; the server returns the existing order for repeated matching
 submissions and rejects different details under an already successful key.
 
@@ -117,15 +117,15 @@ Limitations of the fixtures:
 - **Prices:** prices are illustrative estimates, and `null` means unavailable.
 - **Posters:** they're local SVGs, and two movies deliberately have none.
 
-### Remaining for live integration (#29)
+### API integration boundary (#29)
 
-- **Swap the data source:** replace `movie-source.ts` with an adapter over `GET /api/movies`, `/api/movies/{id}` and `/api/movies/{id}/showtimes` (`zip` or `lat/lon`, `radius_miles`, `day`), mapping the responses onto the same types.
-- **Use the API's data:** `poster_url`, `release_date`, `runtime_minutes` and the showtime `timezone`.
-- **Confirm the contract with the backend owner:** in particular, unknown ZIPs return 422 from the API rather than an empty result, and a showtime with no estimate comes back as `price: null`, which the fixtures already model.
+Keep `movie-source.ts` fixture-only. API mode already uses the canonical movie/detail/showtime endpoints in `api-catalog.tsx`; do not replace the standalone demo with backend calls or add another request layer.
+
+#29 still owns validation of API location/date controls, returned metadata and configured screening links against its full acceptance criteria. Unknown ZIPs return 422, missing prices remain `null`, and provider observations never promise local stock. Seat/GA booking and the shared screening checkout belong to #32.
 
 Saved items and the latest receipt live in React memory and reset on reload.
 The demo checkout does not take payment, reserve inventory, or save an order
-to the database. API mode saves simulated orders; neither mode issues tickets.
+to the database. API mode retains legacy simulated selection orders; neither frontend mode issues real admission tickets.
 
 ## Component boundaries
 
@@ -171,7 +171,7 @@ npm run test:e2e
 ```
 
 The runner starts isolated Vite servers on 4175 (demo) and 4176 (API) and includes
-26 desktop/mobile cases. API tests intercept HTTP responses, so they need no
+Desktop/mobile projects cover demo and API flows. API tests intercept HTTP responses, so they need no
 running backend and do not modify PostgreSQL. They cover movie discovery,
 server filters, login/registration, saved items, alerts, persisted receipts,
 cancellation, missing prices, expired credentials, failed/stale submissions,
@@ -179,6 +179,16 @@ double confirmation, and recovery after a committed order's response is lost.
 The original demo tests remain separate. Screenshot evidence is written to the
 ignored `frontend/test-results/` directory. These tests do not replace checking
 the running PostgreSQL-backed app using the setup above.
+
+Event date filters use America/New_York local-day bounds, including DST changes. Provider observations do not allocate local tickets; discovery keeps seat/GA checkout pending under #32. Existing legacy selection-order routes remain available for compatibility, separately from discovery.
+
+For a real browser/API smoke check, migrate and seed a **disposable** database, start FastAPI on port 8000, then run:
+
+```bash
+SEATFREAK_SMOKE_API=http://127.0.0.1:8000/api npx playwright test --project=api-smoke
+```
+
+This sends actual catalog, registration and login requests; it creates a synthetic account. Ordinary browser tests skip these two opt-in cases. CI's `frontend against the seeded API` job creates its own database and runs them. See [PR reconciliation](../docs/frontend-pr-reconciliation.md) for #55/#56 coverage and ticket boundaries.
 
 Backend idempotency and real concurrency tests (with the PostgreSQL database running):
 

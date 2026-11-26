@@ -5,6 +5,8 @@ Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and l
 Issue #45 adds the [typed planned booking contract](booking-api-contract.md) and
 [standalone OpenAPI artifact](booking-openapi.json). Its primary booking subset
 is now live; the resale/admin subset remains planned.
+
+The [frontend PR reconciliation](frontend-pr-reconciliation.md) keeps one request/session implementation. API discovery shows provider prices separately from local inventory and no longer starts listing-based checkout; existing legacy selection routes/history remain for compatibility. Seat/GA booking screens belong to #32. Event date filters use America/New_York local-day bounds.
 Current showtime/cheapest-movie responses add nullable `booking_event_id`; it
 identifies a configured occurrence link, not available local inventory. #29
 should preserve the link for #32 and keep null/unconfigured screenings discovery-only.
