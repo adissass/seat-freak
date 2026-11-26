@@ -233,6 +233,123 @@ async function login(page, returnTo = "/movies/2") {
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 
+test("navbar sign-in preserves the current destination through registration and login", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.goto("/events/1?from=search");
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Sign in", exact: true })
+    .click();
+  await expect(page).toHaveURL(/returnTo=%2Fevents%2F1%3Ffrom%3Dsearch$/);
+  await page.getByRole("link", { name: "New here? Create an account" }).click();
+  await page.getByLabel("Your name").fill("New user");
+  await page.getByLabel("Email", { exact: true }).fill("new@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Your account is ready." }),
+  ).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Sign in", exact: true })
+    .click();
+  await page.getByLabel("Email", { exact: true }).fill("new@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page.getByLabel("Password", { exact: true }).press("Enter");
+  await expect(page).toHaveURL(/\/events\/1\?from=search$/);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  expect(
+    state.requests
+      .filter((request) => request.method === "POST")
+      .map((request) => request.path),
+  ).toEqual(["/auth/register", "/auth/login"]);
+});
+
+test("registration validates password bytes and recovers from duplicate and network errors", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.goto("/register");
+  await page.getByLabel("Your name").fill("New user");
+  await page.getByLabel("Email", { exact: true }).fill("new@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("é".repeat(37));
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("at most 72 bytes");
+  expect(
+    state.requests.some((request) => request.path === "/auth/register"),
+  ).toBe(false);
+  let attempt = 0;
+  await page.route("**/api/auth/register", (route) => {
+    attempt++;
+    if (attempt === 1)
+      return route.fulfill({
+        status: 409,
+        json: { detail: "Email is already registered" },
+      });
+    if (attempt === 2) return route.abort("failed");
+    return route.fulfill({ status: 201, json: user });
+  });
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  const submit = page.getByRole("button", {
+    name: "Create account",
+    exact: true,
+  });
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Email is already registered",
+  );
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Couldn’t reach Seat Freak",
+  );
+  await submit.click();
+  await expect(
+    page.getByRole("heading", { name: "Your account is ready." }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+});
+
+test("logout clears verified account data on reload and another account cannot see old saves", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.goto("/saved");
+  await expect(
+    page.getByRole("heading", { name: movie.title, exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(
+    page.getByRole("heading", { name: movie.title, exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  state.user = { ...user, id: 2, display_name: "Another user" };
+  state.saved = [];
+  await login(page, "/saved");
+  await expect(page.getByRole("banner")).toContainText("Another user");
+  await expect(
+    page.getByRole("heading", { name: "Nothing saved. Yet." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: movie.title, exact: true }),
+  ).toHaveCount(0);
+});
+
 test("API catalog uses server filters and movie showtimes, never fixture events", async ({
   page,
 }, info) => {
@@ -521,6 +638,27 @@ test("registration requires an explicit login and rejects external return URLs",
     .getByRole("button", { name: "Create account", exact: true })
     .click();
   await expect(page.getByText("Your account is ready.")).toBeVisible();
+  const contrast = await page
+    .getByRole("main")
+    .getByRole("link", { name: "Sign in", exact: true })
+    .evaluate((link) => {
+      const luminance = (color) => {
+        const [r, g, b] = color
+          .match(/[\d.]+/g)
+          .slice(0, 3)
+          .map((value) => {
+            const channel = Number(value) / 255;
+            return channel <= 0.04045
+              ? channel / 12.92
+              : ((channel + 0.055) / 1.055) ** 2.4;
+          });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const style = getComputedStyle(link);
+      const values = [luminance(style.color), luminance(style.backgroundColor)];
+      return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+    });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
   expect(
     await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
   ).toBeNull();

@@ -4,11 +4,13 @@ import { Brand } from "./app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth-context";
+import { safeReturn } from "@/lib/api";
 import tmdbLogo from "@/assets/tmdb-logo.svg";
 
 export function ApiShell() {
   const auth = useAuth(),
-    { pathname } = useLocation();
+    { pathname, search } = useLocation();
+  const destination = safeReturn(pathname + search);
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -43,7 +45,9 @@ export function ApiShell() {
                 </Button>
               </>
             ) : (
-              <Link to="/login">Sign in</Link>
+              <Link to={`/login?returnTo=${encodeURIComponent(destination)}`}>
+                Sign in
+              </Link>
             )}
           </div>
         </div>

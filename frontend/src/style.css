@@ -364,9 +364,9 @@ html {
   flex-direction: column;
   gap: 20px;
 }
-.account-form a,
-.alert-form a,
-.form-error a {
+.account-form a:not([data-slot="button"]),
+.alert-form a:not([data-slot="button"]),
+.form-error a:not([data-slot="button"]) {
   color: var(--primary);
   text-decoration: underline;
 }

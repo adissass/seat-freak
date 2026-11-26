@@ -119,7 +119,9 @@ export function safeReturn(
   try {
     const target = new URL(value, origin);
     return target.origin === origin &&
-      !["/login", "/register"].includes(target.pathname)
+      !["/login", "/register"].includes(
+        decodeURIComponent(target.pathname).replace(/\/+$/, "").toLowerCase(),
+      )
       ? target.pathname + target.search
       : "/";
   } catch {
