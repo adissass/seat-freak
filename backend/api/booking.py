@@ -11,6 +11,38 @@ from backend.services import booking
 router = APIRouter(prefix="/booking", tags=["booking"])
 
 
+@router.get("/resales", response_model=Page[b.ResaleOut])
+def resales(db: DB, event_id: DbId | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 20,
+            offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0):
+    return booking.resales(db, event_id, limit, offset)
+
+
+@router.get("/resales/mine", response_model=Page[b.ResaleOut])
+def my_resales(user: CurrentUser, db: DB, limit: Annotated[int, Query(ge=1, le=100)] = 20,
+               offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0):
+    return booking.resales(db, None, limit, offset, user.id)
+
+
+@router.get("/resales/{resale_id}", response_model=b.ResaleOut)
+def resale(resale_id: PathId, db: DB):
+    return booking.public_resale(db, resale_id)
+
+
+@router.post("/resales", response_model=b.ResaleOut, status_code=201)
+def create_resale(body: b.ResaleIn, user: CurrentUser, db: DB):
+    return booking.create_resale(db, user.id, body)
+
+
+@router.patch("/resales/{resale_id}", response_model=b.ResaleOut)
+def edit_resale(resale_id: PathId, body: b.ResalePriceIn, user: CurrentUser, db: DB):
+    return booking.change_resale(db, user.id, resale_id, body.price)
+
+
+@router.post("/resales/{resale_id}/cancel", response_model=b.ResaleOut)
+def cancel_resale(resale_id: PathId, user: CurrentUser, db: DB):
+    return booking.change_resale(db, user.id, resale_id)
+
+
 @router.get("/events/{event_id}/inventory", response_model=b.InventoryOut)
 def inventory(event_id: PathId, db: DB):
     return booking.inventory(db, event_id)

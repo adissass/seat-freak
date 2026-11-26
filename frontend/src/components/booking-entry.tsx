@@ -43,6 +43,9 @@ export function BookingEntry({ eventId }: { eventId: number }) {
           Choose tickets
         </Button>
       )}
+      <Link to={`/resale?event_id=${eventId}`}>
+        Resale tickets for this event
+      </Link>
     </section>
   );
 }

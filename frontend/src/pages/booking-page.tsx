@@ -424,12 +424,16 @@ function HoldReview({
     };
   }, [intent.key]);
   const seconds = held.data ? holdSeconds(held.data, elapsed) : 0;
+  const resale =
+    held.data?.holds.length === 1 && held.data.holds[0].resale_id !== null;
+  const bookable =
+    inventory.booking_state === "bookable" ||
+    (resale && inventory.reason === "inventory_empty");
   const matches =
     !held.data ||
     (held.data.holds.length === intent.holdIds.length &&
-      held.data.holds.every(
-        (h) => h.event_id === inventory.event_id && h.resale_id === null,
-      ));
+      held.data.holds.every((h) => h.event_id === inventory.event_id) &&
+      (resale || held.data.holds.every((h) => h.resale_id === null)));
   const recover = intent.attempted && !definitive;
   const blockedRead =
     held.error instanceof ApiError &&
@@ -463,11 +467,13 @@ function HoldReview({
     setPending(true);
     setError("");
     try {
-      await auth.request("/booking/holds/release", {
+      const released = await auth.request<Holds>("/booking/holds/release", {
         method: "POST",
         body: { hold_ids: intent.holdIds },
       });
-      reset();
+      if (released.holds.some((h) => h.resale_id !== null))
+        navigate(`/resale?event_id=${inventory.event_id}`);
+      else reset();
     } catch (e) {
       setError((e as Error).message);
       held.reload();
@@ -555,7 +561,7 @@ function HoldReview({
             !matches ||
             blockedRead ||
             definitive ||
-            (!recover && inventory.booking_state !== "bookable") ||
+            (!recover && !bookable) ||
             (!recover && (held.loading || seconds <= 0))
           }
         >
@@ -565,7 +571,7 @@ function HoldReview({
               ? "Recover booking result"
               : "Confirm simulated booking"}
         </Button>
-        {inventory.booking_state !== "bookable" && (
+        {!bookable && (
           <p role="status">
             This event is not available for a new booking. You can still recover
             a previously submitted confirmation or release your holds.

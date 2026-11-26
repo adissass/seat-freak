@@ -16,7 +16,8 @@ The [planned OpenAPI artifact](booking-openapi.json) is generated from
 [`backend/schemas/booking.py`](../backend/schemas/booking.py) and
 [`backend/booking_contract.py`](../backend/booking_contract.py). It is a handoff,
 not the live application's `/api/openapi.json`. Primary inventory, holds, orders, and owned tickets are mounted
-under `/api/booking`; resale and `/api/admin/booking` remain future work. #46 supplies
+under `/api/booking`, including resale discovery/management and shared resale holds/confirmation;
+`/api/admin/booking` remains future work. #46 supplies
 representative local booking data.
 
 Regenerate the artifact from the repo root:
@@ -153,7 +154,12 @@ sold owned tickets and unexpired holds; cancelled retained-owner tickets do not 
 Confirmation checks a user-scoped idempotency key before validating hold state and stores
 failed payments as failed orders. Totals exceeding NUMERIC(10,2) are rejected.
 Cancellation preserves historical payment and ownership rows and does not restock.
-Resale-kind hold requests are explicitly rejected until resale transfer is implemented.
+Resale-kind holds bind a single offer and quote. Buyer/seller user locks are acquired
+in ID order before ticket locks. Confirmation rechecks ownership, offer state/price,
+event policy and buyer quota, then transfers the same ticket and marks the offer sold
+atomically. Failure/expiry retains seller ownership; held offers cannot be edited or
+cancelled. The public market excludes held/ineligible offers; `/booking/resales/mine`
+retains the seller's historical listings. Prior order/payment rows remain unchanged.
 
 Owned ticket history remains readable after event unconfiguration. If its timezone is
 missing or invalid, responses use UTC for the existing aware start instant; absent resale

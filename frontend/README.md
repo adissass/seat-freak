@@ -61,6 +61,8 @@ API-mode routes:
 - `/book/events/:id`: assigned seats or bounded GA selection, server-owned holds and simulated confirmation. Linked movie screenings use this same event route.
 - `/bookings/:id`: persisted local booking receipt, recorded payment result and eligible cancellation.
 - `/my-tickets`: owned/cancelled local tickets and paginated booking history.
+- `/resale`: public owner-ticket marketplace; event details link to `/resale?event_id=...`.
+- `/resale/mine`: signed-in listing price edits, cancellation and transfer history. Create an offer from an eligible owned ticket in My Tickets.
 - `/alerts`: persisted price alerts with pause, resume, reset, and delete actions.
 - `/checkout/events/:id?listing=...` and `/checkout/movies/:id?listing=...&day=...`:
   legacy simulated selection checkout, retained for compatibility. Discovery never uses provider listing IDs as local ticket inventory.
@@ -97,7 +99,15 @@ expiry and requires an explicit availability refresh rather than automatic retry
 Receipts read stored order-line prices/payment results. My Tickets shows current
 ownership; cancelled tickets and payment/order history remain readable. Whole-order
 cancellation requires current ownership, a future event and no active offer/hold;
-the server enforces this and does not restock or issue refunds. Resale is #48.
+the server enforces this and does not restock or issue refunds.
+
+Owner resale reuses this checkout. List a future, eligible owned ticket at a
+positive USD price; another account can hold the offer and confirm a simulated
+transfer. Held offers cannot be edited/cancelled, and buyers cannot purchase
+their own offers. Primary stock can be sold out while a resale ticket is still
+available. Expiry/failure retains seller ownership; success transfers the same
+ticket and preserves both accounts' order/payment history. There are no real
+charges, seller payouts or refunds. [Resale proof and test coverage](../docs/evidence/issue-48/README.md).
 
 Failure/conflict/expiry cases run with controlled API responses in desktop/mobile
 browser tests. `SEATFREAK_SMOKE_API` smoke tests use a disposable migrated/seeded

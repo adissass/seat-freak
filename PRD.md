@@ -37,8 +37,9 @@ and a separate fixture-based demo. Revision `0008` adds the inventory/hold/order
 [typed API handoff](docs/booking-api-contract.md). The primary booking service/API
 supports holds, simulated payment, owned tickets and cancellation. React connects
 assigned/GA and linked screening selection, hold review/recovery, persisted
-receipts, My Tickets and cancellation. Resale transfers and administration remain
-implementation work. #46 supplies representative seed scenarios; see the plan for dependencies.
+receipts, My Tickets and cancellation. Owner listings, a public resale market and
+atomic resale transfers are implemented through the shared booking flow.
+Administration remains implementation work. #46 supplies representative seed scenarios; see the plan for dependencies.
 
 Keep FastAPI, PostgreSQL and the approved React visual direction. Real purchases,
 real admission tickets and real payment processing are excluded. Stripe test

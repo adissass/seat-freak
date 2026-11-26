@@ -377,3 +377,159 @@ test("seeded assigned, GA and linked movie bookings persist; competing buyers ha
     await context.close();
   }
 });
+
+test("owner lists a ticket, buyer completes resale, and both histories retain the same ticket", async ({
+  page,
+  request,
+}, testInfo) => {
+  const capture = async (name) => {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => {})),
+      );
+    });
+    const path = testInfo.outputPath(`${name}.png`);
+    await page.screenshot({ path, fullPage: true });
+    await testInfo.attach(name, { path, contentType: "image/png" });
+  };
+  const account = async (name) => {
+    const email = `resale-${crypto.randomUUID()}@example.com`;
+    expect(
+      (
+        await request.post(`${target}/auth/register`, {
+          data: {
+            email,
+            password: "resale-smoke-password",
+            display_name: name,
+          },
+        })
+      ).status(),
+    ).toBe(201);
+    return email;
+  };
+  const login = async (email, path) => {
+    await page.goto(`/login?returnTo=${encodeURIComponent(path)}`);
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page
+      .getByLabel("Password", { exact: true })
+      .fill("resale-smoke-password");
+    const response = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname.endsWith("/auth/login") &&
+        r.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const token = (await (await response).json()).access_token;
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    return token;
+  };
+  const seller = await account("Resale Seller"),
+    buyer = await account("Resale Buyer");
+  const events = await (
+    await request.get(`${target}/events`, {
+      params: { q: "Demo: General Admission" },
+    })
+  ).json();
+  const event = events.items[0];
+  const sellerToken = await login(seller, `/book/events/${event.id}`);
+  await page.getByRole("button", { name: "Hold selected tickets" }).click();
+  await page.getByRole("button", { name: "Confirm simulated booking" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your night is booked." }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "My Tickets", exact: true }).click();
+  await expect(page.locator(".owned-ticket")).toHaveCount(1);
+  const form = page.getByRole("form", { name: /List ticket/ });
+  const ticketId = Number(
+    (await form.getAttribute("aria-label")).match(/\d+/)[0],
+  );
+  await form.locator("input").fill("55.00");
+  await form
+    .getByRole("button", { name: "List for resale", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Your resale listings." }),
+  ).toBeVisible();
+  await page.getByLabel(/Resale price for offer/).fill("60.00");
+  await page.getByRole("button", { name: "Update price", exact: true }).click();
+  await expect(page.locator(".owned-ticket .price")).toHaveText("$60.00");
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toBeVisible();
+  await capture("01-owner-listing-desktop");
+  const mine = await (
+    await request.get(`${target}/booking/resales/mine`, {
+      headers: { Authorization: `Bearer ${sellerToken}` },
+    })
+  ).json();
+  const offer = mine.items[0];
+  expect(offer.ticket_id).toBe(ticketId);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const buyerToken = await login(buyer, `/resale?event_id=${event.id}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole("button", { name: "Hold resale ticket" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toBeVisible();
+  await capture("02-marketplace-mobile");
+  await page.getByRole("button", { name: "Hold resale ticket" }).click();
+  await expect(
+    page.getByRole("button", { name: "Confirm simulated booking" }),
+  ).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Held quote" })).toContainText(
+    "$60.00",
+  );
+  expect(
+    (
+      await request.patch(`${target}/booking/resales/${offer.id}`, {
+        headers: { Authorization: `Bearer ${sellerToken}` },
+        data: { price: "65.00" },
+      })
+    ).status(),
+  ).toBe(409);
+  await capture("03-resale-hold-mobile");
+  await page.getByRole("button", { name: "Confirm simulated booking" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your night is booked." }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".booking-lines")).toContainText(
+    `Resale transfer · Ticket ${ticketId}`,
+  );
+  await expect(
+    page.getByRole("region", { name: "Recorded booking" }),
+  ).toContainText("$60.00");
+  await capture("04-transferred-receipt-mobile");
+  await page.getByRole("link", { name: "My Tickets", exact: true }).click();
+  await expect(page.locator(".owned-ticket")).toContainText(
+    `Ticket #${ticketId} · Owned`,
+  );
+  await expect(page.locator(".owned-ticket")).toContainText("$60.00 recorded");
+  await capture("05-buyer-ticket-mobile");
+  const owned = await (
+    await request.get(`${target}/booking/tickets`, {
+      headers: { Authorization: `Bearer ${buyerToken}` },
+    })
+  ).json();
+  expect(owned.items.map((t) => t.id)).toEqual([ticketId]);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await login(seller, "/my-tickets");
+  await expect(
+    page.getByRole("heading", { name: "Your next night starts here." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Booking history", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#booking-history")).toContainText("$25.00");
+  await capture("06-seller-history-mobile");
+  await page
+    .getByRole("link", { name: "Manage resale listings", exact: true })
+    .click();
+  await expect(page.getByText("Owner resale · sold")).toBeVisible();
+});

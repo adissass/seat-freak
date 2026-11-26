@@ -136,7 +136,7 @@ def lock_tickets(db, ids):
 
 def acquire(db, user_id, request):
     if request.kind == "resale":
-        conflict("invalid_transition", "Resale booking is not available")
+        return acquire_resale(db, user_id, request.resale_id)
     lock_user(db, user_id)
     if request.kind == "assigned":
         tickets = lock_tickets(db, request.ticket_ids)
@@ -195,7 +195,10 @@ def order_out(db, order):
 
 def confirm(db, user_id, body, key):
     fingerprint = hashlib.sha256(json.dumps({"hold_ids": sorted(body.hold_ids), "payment_method": body.payment_method}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    lock_user(db, user_id)
+    sellers = db.scalars(select(Resale.seller_id).join(ReserveSeat, ReserveSeat.resale_id == Resale.id).where(
+        ReserveSeat.id.in_(body.hold_ids), ReserveSeat.user_id == user_id)).all()
+    for participant in sorted({user_id, *sellers}):
+        lock_user(db, participant)
     order = db.scalar(select(BookingOrder).where(BookingOrder.user_id == user_id, BookingOrder.idempotency_key == key))
     if order:
         if order.request_fingerprint != fingerprint:
@@ -210,10 +213,20 @@ def confirm(db, user_id, body, key):
     if any(h.status != "active" or h.expires_at <= time for h in holds):
         conflict("hold_expired", "Hold is no longer active")
     by_ticket = {t.id: t for t in tickets}
-    if any(h.resale_id is not None or by_ticket[h.ticket_id].status != "available" or by_ticket[h.ticket_id].owner_id is not None for h in holds):
-        conflict("selection_unavailable", "Selection changed")
-    if any(by_ticket[h.ticket_id].price != h.quoted_price for h in holds):
-        conflict("offer_changed", "Quoted price changed")
+    resale_holds = [h for h in holds if h.resale_id is not None]
+    offer = None
+    if resale_holds:
+        if len(holds) != 1:
+            conflict("selection_unavailable", "One resale ticket per order")
+        offer = get_offer(db, resale_holds[0].resale_id)
+        resale_ready(offer, tickets[0], event, user_id)
+        if offer.price != holds[0].quoted_price:
+            conflict("offer_changed", "Resale quote changed")
+    else:
+        if any(by_ticket[h.ticket_id].status != "available" or by_ticket[h.ticket_id].owner_id is not None for h in holds):
+            conflict("selection_unavailable", "Selection changed")
+        if any(by_ticket[h.ticket_id].price != h.quoted_price for h in holds):
+            conflict("offer_changed", "Quoted price changed")
     if quota(db, user_id, event.id, time) > event.max_tickets_per_user:
         conflict("limit_exceeded", "Purchase limit exceeded")
     total = sum((h.quoted_price for h in holds), Decimal("0"))
@@ -224,11 +237,13 @@ def confirm(db, user_id, body, key):
     db.add(order)
     db.flush()
     for hold in holds:
-        db.add(OrderItem(order_id=order.id, event_id=event.id, ticket_id=hold.ticket_id, price=hold.quoted_price))
+        db.add(OrderItem(order_id=order.id, event_id=event.id, ticket_id=hold.ticket_id, resale_id=hold.resale_id, price=hold.quoted_price))
         hold.status = "completed" if success else "cancelled"
         if success:
             by_ticket[hold.ticket_id].status = "sold"
             by_ticket[hold.ticket_id].owner_id = user_id
+    if success and offer is not None:
+        offer.status = "sold"
     db.add(Payment(order_id=order.id, amount=total, status="succeeded" if success else "failed", payment_method="simulated"))
     db.commit()
     return order_out(db, order), False
@@ -292,3 +307,119 @@ def cancel(db, user_id, order_id):
         ticket.status = "cancelled"
     db.commit()
     return order_out(db, order)
+
+
+def get_offer(db, resale_id):
+    offer = db.scalar(select(Resale).where(Resale.id == resale_id).execution_options(populate_existing=True))
+    if offer is None:
+        raise HTTPException(404, "Resale offer not found")
+    return offer
+
+
+def resale_ready(offer, ticket, event, buyer_id):
+    if not event.resale_enabled:
+        conflict("event_unavailable", "Resale is not enabled for this event")
+    if offer.status != "active" or ticket.status != "sold" or ticket.owner_id != offer.seller_id:
+        conflict("selection_unavailable", "Resale offer is no longer available")
+    if buyer_id == offer.seller_id:
+        conflict("invalid_transition", "You cannot buy your own ticket")
+
+
+def acquire_resale(db, user_id, resale_id):
+    offer = get_offer(db, resale_id)
+    for participant in sorted({user_id, offer.seller_id}):
+        lock_user(db, participant)
+    ticket = lock_tickets(db, [offer.ticket_id])[0]
+    event, time = require_event(db, ticket.event_id)
+    offer = get_offer(db, resale_id)
+    resale_ready(offer, ticket, event, user_id)
+    holds = active_holds(db, [ticket.id], time)
+    if any(h.expires_at > time for h in holds):
+        conflict("selection_unavailable", "Resale ticket is held by another buyer")
+    if quota(db, user_id, event.id, time) + 1 > event.max_tickets_per_user:
+        conflict("limit_exceeded", "Purchase limit exceeded")
+    for hold in holds:
+        hold.status = "expired"
+    db.flush()
+    hold = ReserveSeat(user_id=user_id, ticket_id=ticket.id, resale_id=offer.id, quoted_price=offer.price,
+                       expires_at=time + timedelta(minutes=5), status="active")
+    db.add(hold)
+    db.commit()
+    return holds_out(db, [hold], time)
+
+
+def resale_out(db, offer):
+    ticket = db.get(Ticket, offer.ticket_id)
+    return b.ResaleOut(id=offer.id, ticket_id=ticket.id, event_id=ticket.event_id, section_id=ticket.section_id,
+                      seat_id=ticket.seat_id, seller_id=offer.seller_id, price=offer.price, status=offer.status,
+                      created_at=offer.created_at)
+
+
+def resale_query(user_id=None):
+    query = select(Resale).join(Ticket, Ticket.id == Resale.ticket_id).join(Event, Event.id == Ticket.event_id)
+    if user_id is not None:
+        return query.where(Resale.seller_id == user_id)
+    time = now()
+    occupied = select(ReserveSeat.id).where(ReserveSeat.ticket_id == Ticket.id, ReserveSeat.status == "active",
+                                           ReserveSeat.expires_at > time).exists()
+    return query.where(Resale.status == "active", Ticket.status == "sold", Ticket.owner_id == Resale.seller_id,
+                       Event.booking_enabled.is_(True), Event.resale_enabled.is_(True), Event.starts_at > time,
+                       Event.status.in_(["scheduled", "rescheduled"]), ~occupied)
+
+
+def resales(db, event_id, limit, offset, user_id=None):
+    query = resale_query(user_id)
+    if event_id is not None:
+        query = query.where(Ticket.event_id == event_id)
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    rows = db.scalars(query.order_by(Resale.id.desc()).limit(limit).offset(offset)).all()
+    return Page(total=total, limit=limit, offset=offset, items=[resale_out(db, row) for row in rows])
+
+
+def public_resale(db, resale_id):
+    offer = db.scalar(resale_query().where(Resale.id == resale_id))
+    if offer is None:
+        raise HTTPException(404, "Resale offer not found")
+    return resale_out(db, offer)
+
+
+def create_resale(db, user_id, body):
+    lock_user(db, user_id)
+    tickets = lock_tickets(db, [body.ticket_id])
+    if not tickets or tickets[0].owner_id != user_id:
+        raise HTTPException(404, "Owned ticket not found")
+    ticket = tickets[0]
+    event, time = require_event(db, ticket.event_id)
+    if not event.resale_enabled or ticket.status != "sold":
+        conflict("invalid_transition", "This ticket cannot be resold")
+    if any(h.expires_at > time for h in active_holds(db, [ticket.id], time)) or db.scalar(
+        select(Resale.id).where(Resale.ticket_id == ticket.id, Resale.status == "active").limit(1)):
+        conflict("invalid_transition", "Ticket already has an active offer or hold")
+    offer = Resale(seller_id=user_id, ticket_id=ticket.id, price=body.price, status="active")
+    db.add(offer)
+    db.commit()
+    return resale_out(db, offer)
+
+
+def change_resale(db, user_id, resale_id, price=None):
+    lock_user(db, user_id)
+    offer = get_offer(db, resale_id)
+    if offer.seller_id != user_id:
+        raise HTTPException(404, "Resale offer not found")
+    ticket = lock_tickets(db, [offer.ticket_id])[0]
+    event, time = require_event(db, ticket.event_id)
+    offer = get_offer(db, resale_id)
+    if ticket.owner_id != user_id or ticket.status != "sold" or not event.resale_enabled:
+        conflict("invalid_transition", "You no longer own a resellable ticket")
+    if any(h.expires_at > time for h in active_holds(db, [ticket.id], time)):
+        conflict("selection_unavailable", "A buyer is holding this ticket")
+    if price is None and offer.status == "cancelled":
+        return resale_out(db, offer)
+    if offer.status != "active":
+        conflict("invalid_transition", "This offer is no longer active")
+    if price is None:
+        offer.status = "cancelled"
+    else:
+        offer.price = price
+    db.commit()
+    return resale_out(db, offer)

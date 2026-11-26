@@ -153,3 +153,42 @@ def test_different_keys_cannot_confirm_same_hold_twice(live, inventory):
     assert hammer(submit, 2) == Counter({201: 1, 409: 1})
     with live.factory() as db:
         assert db.scalar(select(func.count()).select_from(BookingOrder)) == 1
+
+
+def resale_setup(live, inventory, count=1):
+    with live.factory() as db:
+        db.get(Event, inventory["event"]).resale_enabled = True
+        db.commit()
+    offers = []
+    for i in range(count):
+        headers = inventory["headers"][i]
+        held = live.http.post("/api/booking/holds", headers=headers, json={"kind": "assigned", "event_id": inventory["event"], "ticket_ids": [inventory["tickets"][i]]}).json()
+        result = live.http.post("/api/booking/orders", headers=headers | {"Idempotency-Key": f"primary-{i}"}, json={"hold_ids": [held["holds"][0]["id"]]})
+        assert result.status_code == 201
+        offer = live.http.post("/api/booking/resales", headers=headers, json={"ticket_id": inventory["tickets"][i], "price": 20 + i})
+        assert offer.status_code == 201
+        offers.append(offer.json())
+    return offers
+
+
+def test_resale_buyers_have_one_winner(live, inventory):
+    offer = resale_setup(live, inventory)[0]
+    def submit(i):
+        return live.http.post("/api/booking/holds", headers=inventory["headers"][i + 1], json={"kind": "resale", "resale_id": offer["id"]}).status_code
+    assert hammer(submit, 3) == Counter({201: 1, 409: 2})
+    with live.factory() as db:
+        assert db.scalar(select(func.count()).select_from(ReserveSeat).where(ReserveSeat.status == "active")) == 1
+
+
+def test_opposite_resale_transfers_use_consistent_user_lock_order(live, inventory):
+    offers = resale_setup(live, inventory, 2)
+    holds = [live.http.post("/api/booking/holds", headers=inventory["headers"][i], json={"kind": "resale", "resale_id": offers[1-i]["id"]}).json()["holds"][0] for i in range(2)]
+    def submit(i):
+        return live.http.post("/api/booking/orders", headers=inventory["headers"][i] | {"Idempotency-Key": "swap"}, json={"hold_ids": [holds[i]["id"]]}).status_code
+    assert hammer(submit, 2) == Counter({201: 2})
+    with live.factory() as db:
+        from backend.models import Resale
+        assert db.scalar(select(func.count()).select_from(Resale).where(Resale.status == "sold")) == 2
+        assert db.scalar(select(func.count()).select_from(BookingOrder)) == 4
+        assert db.get(Ticket, inventory["tickets"][0]).owner_id != offers[0]["seller_id"]
+        assert db.get(Ticket, inventory["tickets"][1]).owner_id != offers[1]["seller_id"]
