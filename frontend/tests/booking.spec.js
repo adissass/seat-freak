@@ -160,23 +160,32 @@ async function setup(page, ga = false) {
       const selected =
         body.kind === "assigned"
           ? body.ticket_ids
-          : seats
-              .filter(
-                (s) =>
-                  s.availability === "available" &&
-                  !state.holds.some(
-                    (h) => h.ticket_id === s.ticket_id && h.status === "active",
-                  ),
-              )
-              .slice(0, body.quantity)
-              .map((s) => s.ticket_id);
+          : body.kind === "resale"
+            ? [
+                state.resales.find((offer) => offer.id === body.resale_id)
+                  .ticket_id,
+              ]
+            : seats
+                .filter(
+                  (s) =>
+                    s.availability === "available" &&
+                    !state.holds.some(
+                      (h) =>
+                        h.ticket_id === s.ticket_id && h.status === "active",
+                    ),
+                )
+                .slice(0, body.quantity)
+                .map((s) => s.ticket_id);
       const rows = selected.map((ticket_id) => ({
         id: state.nextHold++,
         ticket_id,
         event_id: 1,
         section_id: 7,
-        resale_id: null,
-        quoted_price: state.price,
+        resale_id: body.kind === "resale" ? body.resale_id : null,
+        quoted_price:
+          body.kind === "resale"
+            ? state.resales.find((offer) => offer.id === body.resale_id).price
+            : state.price,
         expires_at: new Date(now + 300000).toISOString(),
         status: "active",
       }));
@@ -234,23 +243,26 @@ async function setup(page, ga = false) {
       const previous = state.orders.find((o) => o.key === key);
       if (previous) return reply(previous);
       const holds = state.holds.filter((h) => body.hold_ids.includes(h.id));
+      const total = holds
+        .reduce((sum, h) => sum + Number(h.quoted_price), 0)
+        .toFixed(2);
       const order = {
         id: state.orders.length + 30,
         event_id: 1,
         status: state.failPayment ? "failed" : "completed",
-        total_amount: (Number(state.price) * holds.length).toFixed(2),
+        total_amount: total,
         currency: "USD",
         created_at: new Date(now).toISOString(),
         items: holds.map((h) => ({
           ticket_id: h.ticket_id,
           section_id: 7,
           seat_id: ga ? null : h.ticket_id + 10,
-          resale_id: null,
+          resale_id: h.resale_id,
           price: h.quoted_price,
         })),
         payment: {
           id: 1,
-          amount: (Number(state.price) * holds.length).toFixed(2),
+          amount: total,
           status: state.failPayment ? "failed" : "succeeded",
           payment_method: "simulated",
         },
@@ -406,6 +418,191 @@ test("assigned seats persist through hold reload, confirmation, My Tickets and c
   await page.getByRole("link", { name: "My Tickets", exact: true }).click();
   await expect(page.locator(".owned-ticket")).toContainText("Cancelled");
   expect(state.posts.some((p) => p.path === "/orders")).toBe(false);
+});
+
+async function resaleSetup(page) {
+  const state = await setup(page);
+  state.resales = [
+    {
+      id: 55,
+      ticket_id: 1,
+      event_id: 1,
+      section_id: 7,
+      seat_id: 11,
+      seller_id: 2,
+      price: "32.50",
+      currency: "USD",
+      status: "active",
+      created_at: new Date().toISOString(),
+    },
+  ];
+  await page.route("**/api/booking/resales**", (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname,
+      body = request.postDataJSON();
+    const mine = path.endsWith("/mine"),
+      method = request.method();
+    if (method === "POST" && path.endsWith("resales")) {
+      state.resales = [
+        { ...state.resales[0], seller_id: 1, price: body.price },
+      ];
+      return route.fulfill({ status: 201, json: state.resales[0] });
+    }
+    if (method === "PATCH" || method === "POST") {
+      if (state.listingHeld)
+        return route.fulfill({
+          status: 409,
+          json: {
+            detail: {
+              code: "selection_unavailable",
+              message: "A buyer is holding this ticket",
+            },
+          },
+        });
+      if (method === "PATCH") state.resales[0].price = body.price;
+      else state.resales[0].status = "cancelled";
+      return route.fulfill({ json: state.resales[0] });
+    }
+    const items = state.resales.filter((o) =>
+      mine ? o.seller_id === 1 : o.status === "active",
+    );
+    return route.fulfill({
+      json: { items, total: items.length, offset: 0, limit: 20 },
+    });
+  });
+  return state;
+}
+test("resale uses the existing checkout and can recover a lost confirmation even without primary stock", async ({
+  page,
+}) => {
+  const state = await resaleSetup(page);
+  state.dropConfirmation = true;
+  await page.route("**/api/booking/events/1/inventory", (route) =>
+    route.fulfill({
+      json: {
+        event_id: 1,
+        booking_state: "unavailable",
+        reason: "inventory_empty",
+        max_tickets_per_user: 4,
+        resale_enabled: true,
+        server_time: new Date().toISOString(),
+        currency: "USD",
+        sections: [
+          {
+            section_id: 7,
+            name: "Main floor",
+            section_type: "assigned",
+            price: "40.00",
+            capacity: 1,
+            available_quantity: 0,
+            seats: [
+              {
+                ticket_id: 1,
+                seat_id: 11,
+                row_number: "A",
+                seat_number: "1",
+                price: "40.00",
+                availability: "sold",
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await login(page, "/resale?event_id=1");
+  await page.getByRole("button", { name: "Hold resale ticket" }).click();
+  await expect(
+    page.getByRole("button", { name: "Confirm simulated booking" }),
+  ).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Held quote" })).toContainText(
+    "$32.50",
+  );
+  await page.getByRole("button", { name: "Confirm simulated booking" }).click();
+  await expect(
+    page.getByRole("button", { name: "Recover booking result" }),
+  ).toBeEnabled();
+  await page.reload();
+  expect(state.keys).toHaveLength(1);
+  await page.getByRole("button", { name: "Recover booking result" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your night is booked." }),
+  ).toBeVisible();
+  await expect(page.locator(".booking-lines")).toContainText("Resale transfer");
+  expect(state.keys[0]).toBe(state.keys[1]);
+  expect(state.orders).toHaveLength(1);
+});
+test("resale expiry and failed payment return to the market for a fresh offer", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const state = await resaleSetup(page);
+  await login(page, "/resale");
+  await page.getByRole("button", { name: "Hold resale ticket" }).click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await page.clock.fastForward(301000);
+  await expect(
+    page.getByRole("button", { name: "Confirm simulated booking" }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Release holds and choose again" })
+    .click();
+  await expect(page).toHaveURL(/\/resale\?event_id=1$/);
+  await page.clock.setFixedTime(new Date());
+  state.failPayment = true;
+  await page.getByRole("button", { name: "Hold resale ticket" }).click();
+  await page.getByRole("button", { name: "Confirm simulated booking" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Payment didn’t go through." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Choose tickets for a fresh attempt" }),
+  ).toHaveAttribute("href", "/resale?event_id=1");
+});
+test("owners list, update and cancel from their account; held offers reject changes", async ({
+  page,
+}) => {
+  const state = await resaleSetup(page);
+  state.orders = [
+    {
+      id: 30,
+      status: "completed",
+      event_id: 1,
+      total_amount: "40.00",
+      items: [{ ticket_id: 1, price: "40.00", resale_id: null }],
+      payment: { status: "succeeded" },
+    },
+  ];
+  await login(page, "/my-tickets");
+  await page
+    .getByLabel("Resale price for ticket #1", { exact: true })
+    .fill("35.00");
+  await page
+    .getByRole("button", { name: "List for resale", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Your resale listings." }),
+  ).toBeVisible();
+  state.listingHeld = true;
+  await page
+    .getByLabel("Resale price for offer #55", { exact: true })
+    .fill("36.00");
+  await page.getByRole("button", { name: "Update price", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "A buyer is holding this ticket",
+  );
+  state.listingHeld = false;
+  await page.getByRole("button", { name: "Update price", exact: true }).click();
+  await expect(page.locator(".owned-ticket .price")).toHaveText("$36.00");
+  await page
+    .getByRole("button", { name: "Cancel listing", exact: true })
+    .click();
+  await expect(page.getByText("Owner resale · cancelled")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  await expect(page.getByText("Owner resale · cancelled")).toHaveCount(0);
 });
 test("GA is bounded, can release holds, and uses a new request for a deliberate new booking", async ({
   page,

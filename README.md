@@ -2,7 +2,7 @@
 
 Discover movies, concerts and sports, select seats or GA tickets, and complete a simulated booking. Developed for **CS4604: Database Management Systems** at Virginia Tech.
 
-**Current implementation:** API-backed catalogs, accounts, saves, alerts and local assigned-seat/GA booking through the React frontend and FastAPI/PostgreSQL backend. Booking includes holds, simulated payment, persisted receipts, My Tickets and eligible cancellation; linked movie screenings share the same flow. Resale and booking administration remain pending. Legacy selection orders and the separate fixture demo remain available. External catalog data is cached; local stock is generated, with no real charge or admission tickets.
+**Current implementation:** API-backed catalogs, accounts, saves, alerts and local assigned-seat/GA booking through the React frontend and FastAPI/PostgreSQL backend. Booking includes holds, simulated payment, persisted receipts, My Tickets and eligible cancellation; linked movie screenings share the same flow. Owner resale includes listing management, a public market and safe ticket transfers. Booking administration remains pending. Legacy selection orders and the separate fixture demo remain available. External catalog data is cached; local stock is generated, with no real charge or admission tickets.
 
 Revision `0008` adds the booking database foundation and a [typed API handoff](docs/booking-api-contract.md). Primary booking API routes and React screens are live; see the [booking walkthrough and recovery rules](frontend/README.md#local-booking). The broader planned OpenAPI artifact is separate from the live API.
 

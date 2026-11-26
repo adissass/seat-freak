@@ -131,7 +131,7 @@ def test_hold_read_release_and_validation(client, headers, db, stock):
     released = client.post("/api/booking/holds/release", headers=headers, json={"hold_ids": ids}).json()["holds"]
     assert [h["status"] for h in released] == ["expired", "cancelled"]
     assert client.post("/api/booking/holds/release", headers=headers, json={"hold_ids": ids}).status_code == 200
-    assert client.post("/api/booking/holds", headers=headers, json={"kind": "resale", "resale_id": 1}).status_code == 409
+    assert client.post("/api/booking/holds", headers=headers, json={"kind": "resale", "resale_id": 1}).status_code == 404
     assert acquire(client, headers, event, [units[0]]).status_code == 201
 
 

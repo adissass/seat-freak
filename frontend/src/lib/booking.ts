@@ -75,6 +75,18 @@ export type OwnedTicket = {
   status: "sold" | "cancelled";
   resale_enabled: boolean;
 };
+export type ResaleOffer = {
+  id: number;
+  ticket_id: number;
+  event_id: number;
+  section_id: number;
+  seat_id: number | null;
+  seller_id: number;
+  price: string;
+  currency: "USD";
+  status: "active" | "sold" | "cancelled";
+  created_at: string;
+};
 export type BookingIntent = {
   userId: number;
   holdIds: number[];

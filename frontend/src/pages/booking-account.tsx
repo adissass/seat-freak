@@ -10,6 +10,7 @@ import type { BookingOrder, Inventory, OwnedTicket } from "@/lib/booking";
 import { bookingCents, bookingMoney, ticketLabel } from "@/lib/booking";
 import { useAuth } from "@/lib/auth-context";
 import { useResource } from "@/lib/use-resource";
+import { ListForResale } from "./resale-page";
 
 export function BookingReceiptPage() {
   const auth = useAuth(),
@@ -126,7 +127,10 @@ function ReceiptDetails({
               <li key={item.ticket_id}>
                 <span>
                   {ticketLabel(inventory.data, item.ticket_id, item.section_id)}
-                  <small>Ticket {item.ticket_id}</small>
+                  <small>
+                    {item.resale_id !== null ? "Resale transfer · " : ""}Ticket{" "}
+                    {item.ticket_id}
+                  </small>
                 </span>
                 <strong>{bookingMoney(item.price)}</strong>
               </li>
@@ -134,14 +138,22 @@ function ReceiptDetails({
           </ul>
           <p className="fine-print">
             Prices above are the recorded order lines, not current provider
-            prices.
+            prices. Current ownership is shown in My Tickets.
           </p>
           {completed && <Link to="/my-tickets">View My Tickets</Link>}
           {order.status === "failed" && (
             <Button
               role="link"
               nativeButton={false}
-              render={<Link to={`/book/events/${order.event_id}`} />}
+              render={
+                <Link
+                  to={
+                    order.items.some((item) => item.resale_id !== null)
+                      ? `/resale?event_id=${order.event_id}`
+                      : `/book/events/${order.event_id}`
+                  }
+                />
+              }
             >
               Choose tickets for a fresh attempt
             </Button>
@@ -252,6 +264,7 @@ function TicketHistory() {
     <>
       <section aria-labelledby="owned-tickets-heading">
         <h2 id="owned-tickets-heading">My Tickets</h2>
+        <Link to="/resale/mine">Manage resale listings</Link>
         <RequestState {...tickets} />
         {tickets.data?.items.length === 0 && (
           <PageState
@@ -303,6 +316,7 @@ function TicketHistory() {
                     Recorded prices and payments in booking history
                   </a>
                 )}
+                <ListForResale ticket={ticket} />
               </article>
             );
           })}

@@ -574,6 +574,7 @@ html {
   border-radius: var(--radius-lg);
   background: var(--card);
 }
+.owned-ticket h2,
 .owned-ticket h3 {
   font-size: 32px;
   margin-block: 12px;

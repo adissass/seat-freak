@@ -112,9 +112,10 @@ def test_openapi_artifact_matches_typed_contract_and_all_references_resolve(tmp_
     assert schema["components"]["schemas"]["BookingOrderOut"]["properties"]["total_amount"]["type"] == "string"
 
 
-def test_live_booking_routes_mount_only_primary_operations():
+def test_live_booking_routes_mount_primary_and_resale_operations():
     paths = app.openapi()["paths"]
     assert "/api/booking/holds" in paths
     assert "/api/booking/orders" in paths
     assert "/api/booking/tickets" in paths
-    assert not any("/booking/resales" in path or "/admin/booking" in path for path in paths)
+    assert "/api/booking/resales" in paths and "/api/booking/resales/mine" in paths
+    assert not any("/admin/booking" in path for path in paths)
