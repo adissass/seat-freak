@@ -17,7 +17,7 @@ The [planned OpenAPI artifact](booking-openapi.json) is generated from
 [`backend/booking_contract.py`](../backend/booking_contract.py). It is a handoff,
 not the live application's `/api/openapi.json`. Primary inventory, holds, orders, and owned tickets are mounted
 under `/api/booking`, including resale discovery/management and shared resale holds/confirmation;
-`/api/admin/booking` remains future work. #46 supplies
+admin layout, publication, screening-link and report routes are mounted under `/api/admin/booking`. #46 supplies
 representative local booking data.
 
 Regenerate the artifact from the repo root:

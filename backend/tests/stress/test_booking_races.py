@@ -192,3 +192,30 @@ def test_opposite_resale_transfers_use_consistent_user_lock_order(live, inventor
         assert db.scalar(select(func.count()).select_from(BookingOrder)) == 4
         assert db.get(Ticket, inventory["tickets"][0]).owner_id != offers[0]["seller_id"]
         assert db.get(Ticket, inventory["tickets"][1]).owner_id != offers[1]["seller_id"]
+
+
+def test_concurrent_admin_publication_never_duplicates_assigned_or_ga(live, committed):
+    from backend.tests.api.conftest import auth
+
+    with committed() as db:
+        admin = factories.user(db, "publish-admin@example.com", is_admin=True)
+        venue = factories.venue(db, "Publish race", "Blacksburg", "24061", None, None)
+        venue.address, venue.capacity = "1 Main", 4
+        event = factories.event(db, "Publish race", venue, datetime.now(UTC) + timedelta(days=3))
+        event.event_type, event.max_tickets_per_user, event.resale_enabled, event.timezone = "concert", 4, True, "UTC"
+        db.flush()
+        sections = [Section(venue_id=venue.id, name=kind, section_type=kind, capacity=2) for kind in ("assigned", "ga")]
+        db.add_all(sections); db.flush()
+        for section in sections:
+            db.add(EventSection(event_id=event.id, section_id=section.id, venue_id=venue.id, price=10))
+        db.add_all([Seat(section_id=sections[0].id, row_number="A", seat_number=str(n)) for n in (1, 2)])
+        db.commit()
+        event_id, creds = event.id, auth(admin)
+    def submit(_):
+        return live.http.post(f"/api/admin/booking/events/{event_id}/publish", headers=creds).status_code
+    assert hammer(submit, 4) == Counter({200: 4})
+    with live.factory() as db:
+        tickets = db.scalars(select(Ticket).where(Ticket.event_id == event_id)).all()
+        assert len(tickets) == 4
+        assert len({t.seat_id for t in tickets if t.seat_id is not None}) == 2
+        assert sum(t.seat_id is None for t in tickets) == 2

@@ -324,7 +324,12 @@ export type Showtime = {
   price: Price | null;
   booking_url: string | null;
 };
-export type User = { id: number; display_name: string; email: string };
+export type User = {
+  id: number;
+  display_name: string;
+  email: string;
+  is_admin: boolean;
+};
 export type SavedItem = {
   id: number;
   item_type: "event" | "movie";

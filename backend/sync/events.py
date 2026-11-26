@@ -13,6 +13,7 @@ from backend.models import (
     EventSource,
     Performer,
     PerformerSource,
+    Ticket,
     TicketListing,
     Venue,
     VenueSource,
@@ -170,9 +171,7 @@ def upsert_event(session: Session, data: EventData, now: datetime, rules: MatchR
     )
     first_seen = link is None
     if link:
-        event = link.event
-        if len(event.sources) == 1:
-            event.starts_at, event.name, event.time_tba = data.starts_at, data.name, data.time_tba
+        event = session.scalar(select(Event).where(Event.id == link.event_id).with_for_update().execution_options(populate_existing=True))
     else:
         window = max(rules.event_start_window, LONGEST_LOCAL_DAY)
         rows = session.scalars(
@@ -186,7 +185,7 @@ def upsert_event(session: Session, data: EventData, now: datetime, rules: MatchR
         probe = EventCandidate(0, data.name, venue.id, data.starts_at, data.time_tba, timezone)
         candidates = [EventCandidate(e.id, e.name, e.venue_id, e.starts_at, e.time_tba, e.timezone) for e in rows]
         match_id = best_event_match(probe, candidates, rules)
-        event = session.get(Event, match_id) if match_id else None
+        event = session.scalar(select(Event).where(Event.id == match_id).with_for_update().execution_options(populate_existing=True)) if match_id else None
         if event is None:
             event = Event(name=data.name, venue_id=venue.id, starts_at=data.starts_at, time_tba=data.time_tba, category=category,
                           timezone=timezone, image_url=data.image_url, status=data.status, performer_links=[])
@@ -195,9 +194,15 @@ def upsert_event(session: Session, data: EventData, now: datetime, rules: MatchR
         link = EventSource(event_id=event.id, source_code=data.source, external_id=data.external_id)
         session.add(link)
 
-    if event.time_tba and not data.time_tba:
-        event.starts_at, event.time_tba = data.starts_at, False
-    _fill(event, timezone=valid_timezone(data.timezone), image_url=data.image_url)
+    # Provider observations may refresh; issued local admission and its history must not move.
+    protected = event.booking_enabled or session.scalar(select(Ticket.id).where(Ticket.event_id == event.id).limit(1)) is not None
+    if not protected:
+        if not first_seen and len(event.sources) == 1:
+            event.starts_at, event.name, event.time_tba = data.starts_at, data.name, data.time_tba
+        if event.time_tba and not data.time_tba:
+            event.starts_at, event.time_tba = data.starts_at, False
+        _fill(event, timezone=valid_timezone(data.timezone))
+    _fill(event, image_url=data.image_url)
     if category is not None and event.category_id is None:
         event.category = category
     link.url = data.url
@@ -206,7 +211,8 @@ def upsert_event(session: Session, data: EventData, now: datetime, rules: MatchR
     link.fetched_at = now
     session.flush()
     statuses = session.scalars(select(EventSource.status).where(EventSource.event_id == event.id))
-    event.status = max(statuses, key=STATUS_SEVERITY.index)
+    if not protected:
+        event.status = max(statuses, key=STATUS_SEVERITY.index)
 
     seen: set[int] = set()
     existing = {link.performer_id for link in event.performer_links}

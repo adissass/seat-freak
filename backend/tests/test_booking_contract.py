@@ -118,4 +118,4 @@ def test_live_booking_routes_mount_primary_and_resale_operations():
     assert "/api/booking/orders" in paths
     assert "/api/booking/tickets" in paths
     assert "/api/booking/resales" in paths and "/api/booking/resales/mine" in paths
-    assert not any("/admin/booking" in path for path in paths)
+    assert "/api/admin/booking/reports" in paths and "/api/admin/booking/events/{event_id}/publish" in paths

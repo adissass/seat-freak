@@ -62,6 +62,7 @@ API-mode routes:
 - `/bookings/:id`: persisted local booking receipt, recorded payment result and eligible cancellation.
 - `/my-tickets`: owned/cancelled local tickets and paginated booking history.
 - `/resale`: public owner-ticket marketplace; event details link to `/resale?event_id=...`.
+- `/admin/booking`: administrator-only venue/section/seat setup, event/screening publication and stored sales/resale reports. See [admin workflow](../docs/booking-administration.md).
 - `/resale/mine`: signed-in listing price edits, cancellation and transfer history. Create an offer from an eligible owned ticket in My Tickets.
 - `/alerts`: persisted price alerts with pause, resume, reset, and delete actions.
 - `/checkout/events/:id?listing=...` and `/checkout/movies/:id?listing=...&day=...`:

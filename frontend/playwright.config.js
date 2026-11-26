@@ -18,6 +18,7 @@ export default defineConfig({
         "**/api.spec.js",
         "**/api-smoke.spec.js",
         "**/booking.spec.js",
+        "**/admin.spec.js",
       ],
       use: { viewport: { width: 1440, height: 1000 } },
     },
@@ -27,6 +28,7 @@ export default defineConfig({
         "**/api.spec.js",
         "**/api-smoke.spec.js",
         "**/booking.spec.js",
+        "**/admin.spec.js",
       ],
       use: {
         viewport: { width: 390, height: 844 },
@@ -44,7 +46,7 @@ export default defineConfig({
     },
     {
       name: "api-desktop",
-      testMatch: ["**/api.spec.js", "**/booking.spec.js"],
+      testMatch: ["**/api.spec.js", "**/booking.spec.js", "**/admin.spec.js"],
       use: {
         baseURL: "http://127.0.0.1:4176",
         viewport: { width: 1440, height: 1000 },
@@ -52,7 +54,7 @@ export default defineConfig({
     },
     {
       name: "api-mobile",
-      testMatch: ["**/api.spec.js", "**/booking.spec.js"],
+      testMatch: ["**/api.spec.js", "**/booking.spec.js", "**/admin.spec.js"],
       use: {
         baseURL: "http://127.0.0.1:4176",
         viewport: { width: 390, height: 844 },
