@@ -401,6 +401,144 @@ test("API catalog uses server filters and movie showtimes, never fixture events"
   ).toBeTruthy();
 });
 
+test("malformed movie URL filters block showtime requests and can be cleared", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  for (const search of [
+    "zip=abc",
+    "day=2027-02-29",
+    "day=not-a-date",
+    "radius_miles=999",
+    "radius_miles=0.5",
+    "zip=24060&zip=24061",
+    "lat=37",
+  ]) {
+    state.requests = [];
+    await page.goto(`/movies/2?${search}`);
+    await expect(page.getByRole("alert")).toContainText(
+      "Clear showtime filters",
+    );
+    expect(
+      state.requests.filter((r) => r.path.endsWith("/showtimes")),
+    ).toHaveLength(0);
+    await expect(page.locator(".showtime-row")).toHaveCount(0);
+  }
+  await page.screenshot({
+    path: info.outputPath("movie-invalid-url.png"),
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "Clear showtime filters", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: show.theater.name }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Radius (miles)")).toHaveValue("25");
+  await expect(page).toHaveURL("/movies/2");
+});
+
+test("valid movie filter URLs normalize, restore controls and send matching requests", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  const day = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  await page.goto(`/movies/2?zip=+24060-1234+&day=${day}&radius_miles=01.50`);
+  await expect(page).toHaveURL(
+    `/movies/2?zip=24060-1234&day=${day}&radius_miles=1.5`,
+  );
+  await expect(page.getByLabel("ZIP code")).toHaveValue("24060-1234");
+  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(day);
+  await expect(page.getByLabel("Radius (miles)")).toHaveValue("1.5");
+  await expect
+    .poll(
+      () => state.requests.filter((r) => r.path.endsWith("/showtimes")).length,
+    )
+    .toBe(1);
+  const query = new URLSearchParams(
+    state.requests.find((r) => r.path.endsWith("/showtimes")).query,
+  );
+  expect(Object.fromEntries(query)).toEqual({
+    zip: "24060-1234",
+    day,
+    radius_miles: "1.5",
+    limit: "200",
+  });
+  await page.reload();
+  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(day);
+  await expect(
+    page.getByRole("heading", { name: show.theater.name }),
+  ).toBeVisible();
+  await page.getByLabel("Radius (miles)").fill("200");
+  await page
+    .getByRole("button", { name: "Find showtimes", exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp("radius_miles=200$"));
+  await page.goBack();
+  await expect(page.getByLabel("Radius (miles)")).toHaveValue("1.5");
+  await page.goForward();
+  await expect(page.getByLabel("Radius (miles)")).toHaveValue("200");
+  await expect(
+    page.getByRole("heading", { name: show.theater.name }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("movie-filtered-showtimes.png"),
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("unknown movie locations, server date limits, empty results and network retry stay explicit", async ({
+  page,
+}, info) => {
+  await setup(page);
+  let fail = true;
+  await page.route("**/api/movies/2/showtimes?**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("zip") === "00000")
+      return route.fulfill({
+        status: 422,
+        json: { detail: "No known theaters or venues near zip 00000" },
+      });
+    if (params.get("day") === "1900-01-01")
+      return route.fulfill({
+        status: 422,
+        json: { detail: "day must be within a year of today" },
+      });
+    if (params.get("radius_miles") === "1") return route.fulfill({ json: [] });
+    if (fail) return route.abort("failed");
+    return route.fallback();
+  });
+  await page.goto("/movies/2?zip=00000");
+  await expect(page.getByRole("alert")).toContainText(
+    "No known theaters or venues",
+  );
+  await expect(page.locator(".showtime-row")).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("movie-unknown-location.png"),
+    fullPage: true,
+  });
+  await page.goto("/movies/2?day=1900-01-01");
+  await expect(page.getByRole("alert")).toContainText("within a year");
+  await page.goto("/movies/2?radius_miles=1");
+  await expect(
+    page.getByRole("heading", { name: "No showtimes found." }),
+  ).toBeVisible();
+  await page.goto("/movies/2?zip=24060");
+  await expect(page.getByRole("alert")).toContainText(
+    "Couldn’t reach Seat Freak",
+  );
+  fail = false;
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: show.theater.name }),
+  ).toBeVisible();
+});
+
 test("login, movie watchlist, alerts, persisted receipt and cancellation", async ({
   page,
 }, info) => {

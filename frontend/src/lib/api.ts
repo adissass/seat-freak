@@ -237,6 +237,44 @@ export function eventDateRange(
     ...(to ? { end: new Date(zonedDayStart(to, 1) - 1).toISOString() } : {}),
   };
 }
+export function movieShowtimeFilters(params: URLSearchParams) {
+  const allowed = ["zip", "day", "radius_miles"];
+  for (const key of params.keys()) {
+    if (!allowed.includes(key))
+      throw new ApiError(
+        "Use only ZIP code, day and radius filters for showtimes.",
+      );
+    if (params.getAll(key).length > 1)
+      throw new ApiError("Choose one value per showtime filter.");
+  }
+  const zip = params.get("zip")?.trim() ?? "";
+  const day = params.get("day")?.trim() ?? "";
+  const radius = params.get("radius_miles")?.trim() || "25";
+  if (zip && !/^\d{5}(-\d{4})?$/.test(zip))
+    throw new ApiError(
+      "Enter a five-digit ZIP code, optionally followed by a four-digit extension.",
+    );
+  if (day) {
+    const parsed = new Date(`${day}T00:00:00Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !Number.isFinite(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== day ||
+      day.startsWith("0000")
+    )
+      throw new ApiError("Choose a valid calendar day for showtimes.");
+  }
+  const radiusMiles = Number(radius);
+  if (
+    !/^\d+(\.\d+)?$/.test(radius) ||
+    !Number.isFinite(radiusMiles) ||
+    radiusMiles < 1 ||
+    radiusMiles > 200
+  )
+    throw new ApiError("Choose a radius between 1 and 200 miles.");
+  return { zip, day, radius_miles: radiusMiles };
+}
+
 export type Page<T> = {
   items: T[];
   total: number;

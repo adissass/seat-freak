@@ -13,6 +13,7 @@ import {
   eventDateRange,
   id,
   money,
+  movieShowtimeFilters,
   query,
   safeTimezone,
   when,
@@ -513,14 +514,28 @@ export function ApiMoviePage() {
   const movie = useResource(`movie:${movieId}`, (signal) =>
     api<MovieDetail>(`/movies/${id(movieId)}`, { signal }),
   );
-  const filters = query({
-    zip: params.get("zip") ?? "",
-    day: params.get("day") ?? "",
-    radius_miles: params.get("radius_miles") ?? "25",
-    limit: 200,
-  });
-  const shows = useResource(`showtimes:${movieId}:${filters}`, (signal) =>
-    api<Showtime[]>(`/movies/${id(movieId)}/showtimes${filters}`, { signal }),
+  let validated: ReturnType<typeof movieShowtimeFilters> | undefined;
+  let filterError = "";
+  try {
+    validated = movieShowtimeFilters(params);
+  } catch (error) {
+    filterError = (error as Error).message;
+  }
+  const canonical = new URLSearchParams();
+  if (validated?.zip) canonical.set("zip", validated.zip);
+  if (validated?.day) canonical.set("day", validated.day);
+  if (validated && validated.radius_miles !== 25)
+    canonical.set("radius_miles", String(validated.radius_miles));
+  const canonicalSearch = canonical.toString();
+  useEffect(() => {
+    if (!filterError && params.toString() !== canonicalSearch)
+      setParams(canonicalSearch, { replace: true });
+  }, [canonicalSearch, filterError, params, setParams]);
+  const filters = query({ ...validated, limit: 200 });
+  const shows = useResource(
+    filterError ? null : `showtimes:${movieId}:${filters}`,
+    (signal) =>
+      api<Showtime[]>(`/movies/${id(movieId)}/showtimes${filters}`, { signal }),
   );
   return (
     <div className="container page-section">
@@ -597,10 +612,22 @@ export function ApiMoviePage() {
                   type="number"
                   min="1"
                   max="200"
-                  defaultValue={params.get("radius_miles") ?? "25"}
+                  step="any"
+                  defaultValue={
+                    validated?.radius_miles ??
+                    params.get("radius_miles") ??
+                    "25"
+                  }
                 />
               </label>
               <Button type="submit">Find showtimes</Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setParams({})}
+              >
+                Clear showtime filters
+              </Button>
             </form>
             <p className="fine-print">
               Without a day, the next seven days are shown. ZIP codes must match
@@ -608,6 +635,12 @@ export function ApiMoviePage() {
               use a day or ZIP to narrow them.
             </p>
             <RequestState {...shows} />
+            {filterError && (
+              <p role="alert">
+                {filterError} Correct the filters or choose Clear showtime
+                filters.
+              </p>
+            )}
             {shows.data?.length === 0 && (
               <PageState
                 title="No showtimes found."

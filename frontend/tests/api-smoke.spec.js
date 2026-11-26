@@ -22,6 +22,11 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test.afterEach(async ({ page }) => {
+  // Let real API forwarding finish before Playwright disposes its request context.
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("admin creates bounded mixed inventory, links a screening and reviews stored sales", async ({
   page,
   request,
@@ -316,7 +321,8 @@ test("admin creates bounded mixed inventory, links a screening and reviews store
 
 test("committed seed renders catalog, seller eligibility and movie showtimes", async ({
   page,
-}) => {
+  request,
+}, testInfo) => {
   await page.goto("/");
   await expect(page.locator(".event-card").first()).toBeVisible();
   await page
@@ -342,6 +348,52 @@ test("committed seed renders catalog, seller eligibility and movie showtimes", a
   await expect(
     page.getByRole("heading", { name: "Find a showing." }),
   ).toBeVisible();
+  await expect(page.locator(".showtime-row").first()).toBeVisible();
+  const moviePath = new URL(page.url()).pathname;
+  const [firstShow] = await (
+    await request.get(`${target}${moviePath}/showtimes`)
+  ).json();
+  await page.goto(`${moviePath}?zip=00000`);
+  await expect(page.getByRole("alert")).toContainText(
+    "No known theaters or venues",
+  );
+  await expect(page.locator(".showtime-row")).toHaveCount(0);
+  await page.locator(".showtimes-section").screenshot({
+    path: testInfo.outputPath("movie-seeded-unknown-location.png"),
+  });
+  await page.getByLabel("ZIP code").fill("24060");
+  await page.getByLabel("Radius (miles)").fill("200");
+  const day = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(firstShow.starts_at));
+  await page.getByLabel("Day", { exact: true }).fill(day);
+  const response = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname.endsWith("/showtimes") &&
+      new URL(r.url()).searchParams.get("zip") === "24060",
+  );
+  await page
+    .getByRole("button", { name: "Find showtimes", exact: true })
+    .click();
+  const filtered = await response;
+  expect(filtered.status()).toBe(200);
+  const rows = await filtered.json();
+  expect(rows.length).toBeGreaterThan(0);
+  await expect(page.locator(".showtime-row")).toHaveCount(rows.length);
+  await page.locator(".showtimes-section").screenshot({
+    path: testInfo.outputPath("movie-seeded-filtered-showtimes.png"),
+  });
+  await page.reload();
+  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(day);
+  await expect(page.getByLabel("Radius (miles)")).toHaveValue("200");
+  await page.goto(`${moviePath}?day=1900-01-01`);
+  await expect(page.getByRole("alert")).toContainText("within a year");
+  await page
+    .getByRole("button", { name: "Clear showtime filters", exact: true })
+    .click();
   await expect(page.locator(".showtime-row").first()).toBeVisible();
 });
 

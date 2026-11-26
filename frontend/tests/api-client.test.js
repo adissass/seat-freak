@@ -31,6 +31,51 @@ function mockFetch(t, handler) {
   });
 }
 
+test("movie showtime URLs validate supported controls before requests", async () => {
+  const { movieShowtimeFilters } = await client();
+  assert.deepEqual(movieShowtimeFilters(new URLSearchParams()), {
+    zip: "",
+    day: "",
+    radius_miles: 25,
+  });
+  assert.deepEqual(
+    movieShowtimeFilters(
+      new URLSearchParams("zip=+24060-1234+&day=2028-02-29&radius_miles=01.50"),
+    ),
+    { zip: "24060-1234", day: "2028-02-29", radius_miles: 1.5 },
+  );
+  assert.equal(
+    movieShowtimeFilters(new URLSearchParams("radius_miles=200")).radius_miles,
+    200,
+  );
+  for (const search of [
+    "zip=abc",
+    "zip=1234",
+    "zip=123456",
+    "day=not-a-date",
+    "day=2027-02-29",
+    "day=2027-04-31",
+    "day=0000-01-01",
+    "day=2027-1-1",
+    "radius_miles=0",
+    "radius_miles=0.5",
+    "radius_miles=201",
+    "radius_miles=Infinity",
+    "radius_miles=NaN",
+    "radius_miles=0x10",
+    "zip=24060&zip=24061",
+    "radius_miles=1&radius_miles=2",
+    "lat=37",
+    "limit=999",
+  ]) {
+    assert.throws(
+      () => movieShowtimeFilters(new URLSearchParams(search)),
+      undefined,
+      search,
+    );
+  }
+});
+
 async function booking() {
   const source = await readFile(
     new URL("../src/lib/booking.ts", import.meta.url),
