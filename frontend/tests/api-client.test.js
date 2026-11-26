@@ -31,6 +31,97 @@ function mockFetch(t, handler) {
   });
 }
 
+async function booking() {
+  const source = await readFile(
+    new URL("../src/lib/booking.ts", import.meta.url),
+    "utf8",
+  );
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+    },
+  });
+  return import(
+    `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
+  );
+}
+test("booking prices use decimal strings and exact cents", async () => {
+  const { bookingCents, bookingMoney } = await booking();
+  assert.equal(bookingCents("0.10") + bookingCents("0.20"), 30);
+  assert.equal(bookingCents("99999999.99"), 9999999999);
+  assert.equal(bookingMoney("40.00"), "$40.00");
+  for (const invalid of ["-1", "NaN", "1.001", "1e2", "100000000.00", ""])
+    assert.throws(() => bookingCents(invalid));
+});
+test("booking recovery binds a canonical hold set to the account and never mutates it on retry", async () => {
+  const { bookingParams, readBookingIntent } = await booking();
+  const intent = {
+    userId: 1,
+    holdIds: [102, 101],
+    key: "original-key",
+    attempted: true,
+  };
+  const params = bookingParams(intent);
+  assert.deepEqual(readBookingIntent(params, 1), {
+    ...intent,
+    holdIds: [101, 102],
+  });
+  assert.throws(() => readBookingIntent(params, 2), /another account/);
+  for (const mutation of [
+    (p) => p.append("booking_hold", "101"),
+    (p) => p.set("booking_hold", "9007199254740992"),
+    (p) => p.append("booking_key", "other"),
+    (p) => p.delete("booking_key"),
+    (p) => p.set("booking_attempted", "false"),
+    (p) => p.set("booking_key", "has space"),
+  ]) {
+    const changed = new URLSearchParams(params);
+    mutation(changed);
+    assert.throws(() => readBookingIntent(changed, 1), /invalid/);
+  }
+  assert.equal(readBookingIntent(new URLSearchParams(), 1), null);
+});
+test("hold countdown follows server timestamps, elapsed time and inactive states", async () => {
+  const { holdSeconds } = await booking();
+  const data = {
+    server_time: "2026-11-26T12:00:00Z",
+    holds: [{ status: "active", expires_at: "2026-11-26T12:05:00Z" }],
+  };
+  assert.equal(holdSeconds(data, 0), 300);
+  assert.equal(holdSeconds(data, 61000), 239);
+  assert.equal(holdSeconds(data, 301000), 0);
+  assert.equal(
+    holdSeconds(
+      { ...data, holds: [{ ...data.holds[0], status: "completed" }] },
+      0,
+    ),
+    0,
+  );
+  assert.equal(holdSeconds({ ...data, server_time: "invalid" }, 0), 0);
+});
+test("booking conflicts expose the structured server message and code", async (t) => {
+  const { api } = await client();
+  mockFetch(t, () =>
+    Response.json(
+      {
+        detail: { code: "limit_exceeded", message: "Purchase limit exceeded" },
+      },
+      { status: 409 },
+    ),
+  );
+  await assert.rejects(
+    api("/booking/holds", {
+      method: "POST",
+      body: { kind: "ga", event_id: 1, section_id: 1, quantity: 2 },
+    }),
+    (e) =>
+      e.status === 409 &&
+      e.code === "limit_exceeded" &&
+      e.message === "Purchase limit exceeded",
+  );
+});
+
 test("unusable prices and currencies remain unavailable", async () => {
   const { money } = await client();
   for (const value of [null, NaN, Infinity, -1])

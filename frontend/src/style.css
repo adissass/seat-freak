@@ -374,6 +374,233 @@ html {
   color: var(--destructive);
   margin-block: 16px;
 }
+.booking-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 28px;
+  margin-block: 24px 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.booking-entry h2 {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+.booking-context {
+  margin-bottom: 32px;
+}
+.booking-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+.booking-selection {
+  min-width: 0;
+}
+.booking-selection > h2 {
+  font-size: 40px;
+  margin-bottom: 16px;
+}
+.booking-selection > h3 {
+  font-size: 28px;
+  margin-top: 28px;
+}
+.booking-selection > p {
+  margin-block: 12px 24px;
+}
+.booking-stage {
+  text-align: center;
+  padding: 12px;
+  border-bottom: 2px solid var(--border);
+  margin-top: 32px;
+  color: var(--muted-foreground);
+}
+.booking-seat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+  gap: 12px;
+  margin-block: 20px 32px;
+}
+.booking-seat {
+  min-height: 76px;
+  height: auto;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+}
+.booking-seat > span {
+  font-size: 22px;
+  font-weight: 600;
+}
+.booking-seat small {
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.booking-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block: 24px;
+  max-width: 360px;
+}
+.booking-field select {
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+.booking-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.booking-summary h2 {
+  margin-bottom: 0;
+}
+.booking-summary .summary-total,
+.booking-summary dl {
+  margin: 0;
+}
+.booking-confirmed .booking-summary {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.booking-confirmed .booking-summary a:not([data-slot="button"]),
+.booking-confirmed .booking-summary .fine-print {
+  color: var(--secondary-foreground);
+}
+.booking-confirmed .booking-summary [data-slot="separator"] {
+  background: transparent;
+  height: 0;
+  border-top: 1px dashed currentColor;
+}
+.booking-receipt-code {
+  font-family: var(--font-heading);
+  font-size: 32px;
+  font-weight: 700;
+}
+.booking-receipt-code small {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  margin-top: 8px;
+}
+.booking-history h2,
+#owned-tickets-heading {
+  font-size: 32px;
+}
+.booking-summary .page-state {
+  padding: 20px 0;
+}
+.booking-summary a:not([data-slot="button"]),
+.booking-selection > a,
+.booking-lines a,
+.owned-ticket a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.booking-summary [role="alert"],
+.booking-selection [role="alert"] {
+  color: var(--destructive);
+}
+.booking-clock {
+  font-family: var(--font-heading);
+  font-size: 72px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.booking-lines {
+  list-style: none;
+  padding: 0;
+  margin-block: 24px;
+}
+.booking-lines li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 20px;
+  padding-block: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.booking-lines li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.booking-lines small {
+  display: block;
+  color: var(--muted-foreground);
+  margin-top: 8px;
+}
+.booking-lines strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.booking-facts {
+  display: grid;
+  gap: 16px;
+}
+.booking-facts > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.booking-facts dd {
+  margin: 0;
+}
+.booking-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.booking-ticket-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 24px;
+  margin-block: 32px;
+}
+.owned-ticket {
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.owned-ticket h3 {
+  font-size: 32px;
+  margin-block: 12px;
+}
+.owned-ticket > p {
+  margin-block: 12px;
+}
+.booking-history {
+  margin-top: 64px;
+}
+.booking-screening {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .booking-layout {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .booking-entry {
+    padding: 24px;
+  }
+  .booking-lines li {
+    gap: 12px;
+  }
+}
 .movie-detail-layout {
   display: grid;
   grid-template-columns: minmax(180px, 280px) 1fr;

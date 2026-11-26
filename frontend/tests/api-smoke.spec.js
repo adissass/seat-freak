@@ -168,3 +168,212 @@ test("registration, explicit login, reload and logout use the real API", async (
     ),
   ).toBe(true);
 });
+
+test("seeded assigned, GA and linked movie bookings persist; competing buyers have one winner", async ({
+  page,
+  request,
+  browser,
+}, testInfo) => {
+  const capture = async (name) => {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => {})),
+      );
+    });
+    const path = testInfo.outputPath(`${name}.png`);
+    await page.screenshot({ path, fullPage: true });
+    await testInfo.attach(name, { path, contentType: "image/png" });
+  };
+  const account = async (name) => {
+    const email = `booking-${crypto.randomUUID()}@example.com`;
+    const response = await request.post(`${target}/auth/register`, {
+      data: { email, password: "booking-smoke-password", display_name: name },
+    });
+    expect(response.status()).toBe(201);
+    return email;
+  };
+  const login = async (tab, email, path) => {
+    await tab.goto(`/login?returnTo=${encodeURIComponent(path)}`);
+    await tab.getByLabel("Email", { exact: true }).fill(email);
+    await tab
+      .getByLabel("Password", { exact: true })
+      .fill("booking-smoke-password");
+    await tab.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(tab.getByRole("button", { name: "Sign out" })).toBeVisible();
+  };
+  const lookup = async (q) => {
+    const response = await request.get(`${target}/events`, { params: { q } });
+    expect(response.ok()).toBe(true);
+    const data = await response.json();
+    expect(data.items).toHaveLength(1);
+    return data.items[0];
+  };
+  const assigned = await lookup("Demo: Assigned Seats");
+  const ga = await lookup("Demo: General Admission");
+  const email = await account("Booking Demo");
+  await login(page, email, `/events/${assigned.id}`);
+  await page.getByRole("link", { name: "Choose tickets", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Choose your tickets." }),
+  ).toBeVisible();
+  const available = page.getByRole("button", { name: /, available,/ });
+  await available.nth(0).click();
+  await available.nth(1).click();
+  await capture("01-assigned-selection-desktop");
+  await page.getByRole("button", { name: "Hold selected tickets" }).click();
+  await expect(
+    page.getByRole("heading", { name: "These tickets are on hold." }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Confirm simulated booking" }),
+  ).toBeEnabled();
+  await capture("02-held-quote-desktop");
+  await page.getByRole("button", { name: "Confirm simulated booking" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your night is booked." }),
+  ).toBeVisible();
+  const receipt = page.url();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Your night is booked." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: assigned.name, exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".booking-lines")).toContainText("Row A");
+  await capture("03-confirmation-desktop");
+  await page.getByRole("link", { name: "My Tickets", exact: true }).click();
+  await expect(page.locator(".owned-ticket")).toHaveCount(2);
+  await expect(page.locator(".owned-ticket").first()).toContainText(
+    "$40.00 recorded",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("04-my-tickets-mobile");
+  await page.goto(receipt);
+  await page
+    .getByRole("button", { name: "Cancel booking", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Confirm cancellation" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Booking cancelled." }),
+  ).toBeVisible();
+  await capture("05-cancelled-booking-mobile");
+  await page.goto(`/book/events/${ga.id}`);
+  await page.getByLabel("GA quantity").selectOption("2");
+  await page.getByRole("button", { name: "Hold selected tickets" }).click();
+  await expect(
+    page.getByRole("button", { name: "Confirm simulated booking" }),
+  ).toBeEnabled();
+  await capture("06-ga-hold-mobile");
+  await page.getByRole("button", { name: "Confirm simulated booking" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your night is booked." }),
+  ).toBeVisible();
+  const movies = await (
+    await request.get(`${target}/movies`, { params: { limit: 100 } })
+  ).json();
+  let movieId;
+  for (const movie of movies.items) {
+    const shows = await (
+      await request.get(`${target}/movies/${movie.id}/showtimes`, {
+        params: { limit: 200 },
+      })
+    ).json();
+    if (shows.some((show) => show.booking_event_id !== null)) {
+      movieId = movie.id;
+      break;
+    }
+  }
+  expect(
+    movieId,
+    "seed includes a configured screening linked to a catalog movie",
+  ).toBeTruthy();
+  await page.goto(`/movies/${movieId}`);
+  await expect(
+    page.getByRole("link", { name: "Choose local tickets" }).first(),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Choose local tickets" })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Choose your tickets." }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: /, available,/ })
+    .first()
+    .click();
+  await capture("07-movie-selection-mobile");
+  await page.getByRole("button", { name: "Hold selected tickets" }).click();
+  await page.getByRole("button", { name: "Confirm simulated booking" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your night is booked." }),
+  ).toBeVisible();
+  // A second account cannot read the first account's persisted receipt.
+  const otherEmail = await account("Another Buyer");
+  const context = await browser.newContext({
+    baseURL: "http://127.0.0.1:4176",
+    viewport: { width: 1440, height: 1000 },
+  });
+  const other = await context.newPage();
+  await other.route("http://api.seatfreak.test/api/**", async (route) => {
+    const response = await route.fetch({
+      url: route
+        .request()
+        .url()
+        .replace("http://api.seatfreak.test/api", target),
+    });
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "access-control-allow-origin": "*" },
+    });
+  });
+  try {
+    await login(other, otherEmail, new URL(receipt).pathname);
+    await expect(other.getByRole("alert")).toContainText("Order not found");
+    await page.goto(`/book/events/${assigned.id}`);
+    await other.goto(`/book/events/${assigned.id}`);
+    const choice = page.getByRole("button", { name: /, available,/ }).first();
+    const label = await choice.getAttribute("aria-label");
+    await choice.click();
+    await other.getByRole("button", { name: label, exact: true }).click();
+    await Promise.all([
+      page.getByRole("button", { name: "Hold selected tickets" }).click(),
+      other.getByRole("button", { name: "Hold selected tickets" }).click(),
+    ]);
+    await expect
+      .poll(
+        async () =>
+          Number(
+            await page
+              .getByRole("heading", { name: "These tickets are on hold." })
+              .isVisible(),
+          ) +
+          Number(
+            await other
+              .getByRole("heading", { name: "These tickets are on hold." })
+              .isVisible(),
+          ),
+      )
+      .toBe(1);
+    const winner = (await page
+      .getByRole("heading", { name: "These tickets are on hold." })
+      .isVisible())
+      ? page
+      : other;
+    const loser = winner === page ? other : page;
+    await expect(loser.getByRole("alert")).toContainText(
+      "Selection unavailable",
+    );
+    await winner
+      .getByRole("button", { name: "Release holds and choose again" })
+      .click();
+  } finally {
+    await context.close();
+  }
+});

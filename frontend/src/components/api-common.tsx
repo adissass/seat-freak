@@ -36,14 +36,18 @@ export function RequestState({
     );
   return null;
 }
-export function SignInPrompt() {
+export function SignInPrompt({
+  description = "Sign in to save items, set price alerts, and keep your simulated orders.",
+}: {
+  description?: string;
+}) {
   const { checking } = useAuth();
   const { pathname, search } = useLocation();
   if (checking) return <p role="status">Checking your account…</p>;
   return (
     <PageState
       title="Make it your night."
-      description="Sign in to save items, set price alerts, and keep your simulated orders."
+      description={description}
       action={
         <Button
           role="link"
@@ -252,7 +256,7 @@ export function Offer({
         <span className="price">{money(price.min_price, price.currency)}</span>
         <p className="fine-print">
           {selectable
-            ? "Provider price only · seat booking coming soon"
+            ? "Provider price only · local inventory is separate"
             : "Provider offer unavailable"}
         </p>
       </div>

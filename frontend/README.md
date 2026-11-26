@@ -58,9 +58,12 @@ API-mode routes:
 - `/movies/:id`: details and showtimes filtered by ZIP, day, and radius.
 - `/login` and `/register`: account access; registration requires a separate login.
 - `/saved`: persisted saved events and movies.
+- `/book/events/:id`: assigned seats or bounded GA selection, server-owned holds and simulated confirmation. Linked movie screenings use this same event route.
+- `/bookings/:id`: persisted local booking receipt, recorded payment result and eligible cancellation.
+- `/my-tickets`: owned/cancelled local tickets and paginated booking history.
 - `/alerts`: persisted price alerts with pause, resume, reset, and delete actions.
 - `/checkout/events/:id?listing=...` and `/checkout/movies/:id?listing=...&day=...`:
-  legacy simulated selection checkout, retained for compatibility. Discovery no longer links into this flow; seat/GA booking belongs to #32.
+  legacy simulated selection checkout, retained for compatibility. Discovery never uses provider listing IDs as local ticket inventory.
 - `/orders` and `/orders/:id`: persisted orders, receipts, and eligible cancellations.
 
 Browsing is public. Protected actions return users to the intended page after
@@ -68,6 +71,40 @@ login. Tokens use `sessionStorage` and are validated with `/auth/me` on reload;
 if storage is unavailable, login works in memory with an explanatory message.
 Sign-out/401/expiry clears account state. Logged-out users never see cached orders
 or saved items from the previous account. Logout does not revoke a server token.
+
+### Local booking
+
+Search **Demo: Assigned Seats**, **Demo: General Admission** or **Demo: Movie Screening**
+in the committed seed. Open the event and choose tickets. Imported/unconfigured
+events stay discovery-only; a linked movie showing still checks local inventory.
+The standalone demo mode below is independent of this persisted API flow.
+
+Seat clicks are not reservations. Sign in, select tickets and request a hold.
+The server returns the quote and five-minute expiry; the countdown conservatively
+subtracts request time and rechecks when the tab regains focus. Release holds
+explicitly or let them expire; navigating away does not release or extend them.
+Confirmation collects no card details. Inspect the recorded status: a failed
+simulated payment releases holds and needs a fresh selection and key.
+
+The checkout URL retains non-secret user/hold IDs, an idempotency key and whether
+confirmation was attempted. Reload reads only caller-owned holds. Nothing is
+confirmed automatically: after an uncertain response, choose **Recover booking
+result** to send the same canonical hold set and key, even after expiry or event
+unconfiguration. Another account cannot reuse the checkout. An uncertain hold
+acquisition has no returned IDs to recover; the UI explains the five-minute
+expiry and requires an explicit availability refresh rather than automatic retry.
+
+Receipts read stored order-line prices/payment results. My Tickets shows current
+ownership; cancelled tickets and payment/order history remain readable. Whole-order
+cancellation requires current ownership, a future event and no active offer/hold;
+the server enforces this and does not restock or issue refunds. Resale is #48.
+
+Failure/conflict/expiry cases run with controlled API responses in desktop/mobile
+browser tests. `SEATFREAK_SMOKE_API` smoke tests use a disposable migrated/seeded
+PostgreSQL backend for assigned/GA/screening purchases, reload, cancellation,
+account isolation and two competing buyers. These tests consume local inventory
+and create synthetic users/orders; use a fresh disposable seed, not a working
+database. [Screenshots and acceptance evidence](../docs/evidence/issue-32/README.md).
 
 API failures show recovery states and never switch silently to demo fixtures.
 Missing runtimes/prices remain unknown. Prices labeled `seed` are illustrative.
@@ -112,6 +149,7 @@ show a configuration error. Demo mode makes no backend/authentication requests.
 `src/data/movies.ts` holds the fictional movies, real local theaters, demo ZIP origins and showtimes. `src/data/movie-source.ts` is the only thing screens call: async `listMovies`, `getMovie` and `findShowtimes`, with simulated latency so loading states are real.
 
 Limitations of the fixtures:
+
 - **Locations:** only four ZIP codes are known: 24060 Blacksburg, 24061 Virginia Tech, 24073 Christiansburg and 24015 Roanoke. Any other 5-digit ZIP gets an explicit "not covered" message. There's no geocoding and no location permission.
 - **Schedule:** showtimes are relative to today in Eastern Time for the next 7 days. Times are shown with "ET", and release dates are calendar dates with no timezone shift.
 - **Prices:** prices are illustrative estimates, and `null` means unavailable.

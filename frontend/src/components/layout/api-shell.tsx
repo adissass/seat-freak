@@ -33,6 +33,7 @@ export function ApiShell() {
             </NavLink>
             <NavLink to="/movies">Movies</NavLink>
             <NavLink to="/saved">Saved</NavLink>
+            <NavLink to="/my-tickets">My Tickets</NavLink>
             <NavLink to="/alerts">Alerts</NavLink>
             <NavLink to="/orders">Orders</NavLink>
           </nav>
