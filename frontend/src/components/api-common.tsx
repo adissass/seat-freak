@@ -90,9 +90,11 @@ export function useWatchlist() {
 export function SaveItemButton({
   kind,
   itemId,
+  itemName,
 }: {
   kind: "event" | "movie";
   itemId: number;
+  itemName?: string;
 }) {
   const auth = useAuth(),
     saved = useWatchlist();
@@ -131,6 +133,7 @@ export function SaveItemButton({
       <Button
         role="link"
         variant="outline"
+        aria-label={itemName ? `Sign in to save ${itemName}` : undefined}
         nativeButton={false}
         render={
           <Link
@@ -147,6 +150,11 @@ export function SaveItemButton({
         variant="outline"
         disabled={pending || saved.loading || Boolean(saved.error)}
         aria-pressed={Boolean(item)}
+        aria-label={
+          itemName
+            ? `${pending ? "Saving" : item ? "Unsave" : "Save"} ${itemName}`
+            : undefined
+        }
         onClick={toggle}
       >
         <Icon aria-hidden="true" />

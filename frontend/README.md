@@ -263,3 +263,8 @@ correct the fields or use **Clear showtime filters**. Reload and Back/Forward
 restore valid filters. The server decides whether a ZIP is known and whether a
 calendar day is within its configured timezone's one-year window; errors and
 network retry stay explicit. No location permission is requested automatically.
+
+API movie catalog cards use the same account watchlist as movie details. Save
+controls include the movie title in their accessible name; selection is restored
+from the server on reload. The Saved page keeps its single removal control.
+Event and movie target IDs remain distinct even when their numeric values match.
