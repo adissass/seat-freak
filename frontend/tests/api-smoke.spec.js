@@ -22,6 +22,298 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("admin creates bounded mixed inventory, links a screening and reviews stored sales", async ({
+  page,
+  request,
+}, testInfo) => {
+  test.setTimeout(90000);
+  const capture = async (name, locator) => {
+    await page.evaluate(() => document.fonts.ready);
+    const path = testInfo.outputPath(`${name}.png`);
+    if (locator) await locator.screenshot({ path });
+    else await page.screenshot({ path, fullPage: true });
+    await testInfo.attach(name, { path, contentType: "image/png" });
+  };
+  await page.goto("/login?returnTo=%2Fadmin%2Fbooking");
+  await page.getByLabel("Email", { exact: true }).fill("admin@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("admin12345");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Venues & layouts" }),
+  ).toBeVisible();
+  const token = await page.evaluate(() =>
+    sessionStorage.getItem("seatfreak.accessToken"),
+  );
+  const headers = { Authorization: `Bearer ${token}` };
+  const form = (name) => page.getByRole("form", { name, exact: true });
+  const venueName = `Admin Demo Hall ${crypto.randomUUID().slice(0, 8)}`;
+  await page.getByLabel("Venue name", { exact: true }).fill(venueName);
+  await page.getByLabel("Street address").fill("49 Main Street");
+  await page.getByLabel("City", { exact: true }).fill("Blacksburg");
+  await page.getByLabel("Venue capacity").fill("4");
+  const savedVenue = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname.endsWith("/admin/booking/venues") &&
+      r.request().method() === "POST",
+  );
+  await form("Create venue")
+    .getByRole("button", { name: "Create venue", exact: true })
+    .click();
+  const venue = await (await savedVenue).json();
+  await expect(
+    page.getByRole("heading", { name: `Sections at ${venueName}` }),
+  ).toBeVisible();
+  await page.getByLabel("Section name", { exact: true }).fill("Balcony");
+  await page.getByLabel("Admission type").selectOption("assigned");
+  await page.getByLabel("Section capacity").fill("2");
+  const assignedResponse = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname.endsWith(`/venues/${venue.id}/sections`) &&
+      r.request().method() === "POST",
+  );
+  await form("Create section")
+    .getByRole("button", { name: "Create section", exact: true })
+    .click();
+  const assigned = await (await assignedResponse).json();
+  for (const number of ["1", "2"]) {
+    await page.getByLabel("Row label", { exact: true }).fill("A");
+    await page.getByLabel("Seat label", { exact: true }).fill(number);
+    await form("Add seat")
+      .getByRole("button", { name: "Add seat", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: `Row A · Seat ${number}`, exact: true }),
+    ).toBeVisible();
+  }
+  await capture(
+    "01-admin-assigned-layout-desktop",
+    page.locator(".admin-section").first(),
+  );
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Section name", { exact: true }).fill("Floor");
+  await page.getByLabel("Admission type").selectOption("ga");
+  await page.getByLabel("Section capacity").fill("2");
+  const gaResponse = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname.endsWith(`/venues/${venue.id}/sections`) &&
+      r.request().method() === "POST",
+  );
+  await form("Create section")
+    .getByRole("button", { name: "Create section", exact: true })
+    .click();
+  const ga = await (await gaResponse).json();
+  await page.getByRole("button", { name: "Events", exact: true }).click();
+  const eventName = `Admin Demo Concert ${crypto.randomUUID().slice(0, 8)}`;
+  await page.getByLabel("Event name", { exact: true }).fill(eventName);
+  await page.getByLabel("Venue ID", { exact: true }).fill(String(venue.id));
+  await page
+    .getByLabel("Start time (your local time)")
+    .fill(new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 16));
+  await page.getByLabel("Display timezone (IANA)").fill("America/New_York");
+  await page.getByLabel("Allow resale").selectOption("true");
+  const eventResponse = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname.endsWith("/admin/booking/events") &&
+      r.request().method() === "POST",
+  );
+  await form("Create event")
+    .getByRole("button", { name: "Create event", exact: true })
+    .click();
+  const event = await (await eventResponse).json();
+  for (const section of [assigned, ga]) {
+    await page
+      .getByLabel("Section ID", { exact: true })
+      .fill(String(section.id));
+    await page.getByLabel("Unit price (USD)").fill("15.00");
+    await form("Allocate section")
+      .getByRole("button", { name: "Allocate section", exact: true })
+      .click();
+    await expect(page.locator(".admin-allocations")).toContainText(
+      `Section #${section.id}`,
+    );
+  }
+  await page
+    .getByRole("button", { name: "Publish inventory", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Inventory published", exact: true }),
+  ).toBeDisabled();
+  await capture(
+    "02-admin-published-inventory-desktop",
+    page.locator(".admin-section").first(),
+  );
+  expect(
+    (
+      await request.post(`${target}/admin/booking/events/${event.id}/publish`, {
+        headers,
+      })
+    ).ok(),
+  ).toBe(true);
+  const inventory = await (
+    await request.get(`${target}/booking/events/${event.id}/inventory`)
+  ).json();
+  expect(inventory.booking_state).toBe("bookable");
+  expect(inventory.sections.reduce((sum, s) => sum + s.capacity, 0)).toBe(4);
+  expect(
+    inventory.sections.reduce((sum, s) => sum + s.available_quantity, 0),
+  ).toBe(4);
+  await page.getByRole("link", { name: "View booking inventory" }).click();
+  await expect(page.getByRole("button", { name: /, available,/ })).toHaveCount(
+    2,
+  );
+  await capture("03-admin-created-customer-inventory-desktop");
+  // A real cancellation remains visible in reports without returning that unit to stock.
+  const held = await (
+    await request.post(`${target}/booking/holds`, {
+      headers,
+      data: { kind: "ga", event_id: event.id, section_id: ga.id, quantity: 1 },
+    })
+  ).json();
+  const cancelled = await (
+    await request.post(`${target}/booking/orders`, {
+      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+      data: { hold_ids: held.holds.map((h) => h.id) },
+    })
+  ).json();
+  expect(
+    (
+      await request.post(`${target}/booking/orders/${cancelled.id}/cancel`, {
+        headers,
+      })
+    ).ok(),
+  ).toBe(true);
+  // Configure an existing, unlinked seed screening through the same UI.
+  const screenings = await (
+    await request.get(`${target}/admin/booking/screenings?limit=100`, {
+      headers,
+    })
+  ).json();
+  const show = screenings.items.find(
+    (s) => s.venue_id && !s.event_id && Date.parse(s.starts_at) > Date.now(),
+  );
+  expect(show).toBeTruthy();
+  const sections = await (
+    await request.get(
+      `${target}/admin/booking/venues/${show.venue_id}/sections`,
+      { headers },
+    )
+  ).json();
+  const movieEvent = await (
+    await request.post(`${target}/admin/booking/events`, {
+      headers,
+      data: {
+        name: "Admin Demo Screening",
+        venue_id: show.venue_id,
+        starts_at: show.starts_at,
+        timezone: "America/New_York",
+        event_type: "movie",
+        max_tickets_per_user: 4,
+        resale_enabled: false,
+      },
+    })
+  ).json();
+  expect(
+    (
+      await request.put(
+        `${target}/admin/booking/events/${movieEvent.id}/sections`,
+        { headers, data: { section_id: sections.items[0].id, price: "9.00" } },
+      )
+    ).ok(),
+  ).toBe(true);
+  await page.goto("/admin/booking");
+  await page.getByRole("button", { name: "Events", exact: true }).click();
+  // Seed events exceed one page; paging must expose newly created configurations.
+  while (
+    !(await page
+      .getByRole("button", {
+        name: new RegExp(`Admin Demo Screening · Draft · #${movieEvent.id}$`),
+      })
+      .count())
+  ) {
+    await page.getByRole("button", { name: "Next event", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Next event", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading…" }),
+    ).toHaveCount(0);
+  }
+  await page
+    .getByRole("button", {
+      name: new RegExp(`Admin Demo Screening · Draft · #${movieEvent.id}$`),
+    })
+    .click();
+  const selectShow = page.getByRole("button", {
+    name: new RegExp(`Screening #${show.id}$`),
+  });
+  await expect(
+    page.getByRole("status").filter({ hasText: "Loading…" }),
+  ).toHaveCount(0);
+  while (!(await selectShow.count())) {
+    await page
+      .getByRole("button", { name: "Next screening", exact: true })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading…" }),
+    ).toHaveCount(0);
+  }
+  await selectShow.click();
+  await form("Link screening")
+    .getByRole("button", { name: "Link screening", exact: true })
+    .click();
+  await expect(selectShow).toContainText(`Event #${movieEvent.id}`);
+  await page
+    .getByRole("button", { name: "Publish inventory", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Inventory published", exact: true }),
+  ).toBeDisabled();
+  await capture(
+    "04-admin-linked-screening-desktop",
+    page.locator(".admin-section").first(),
+  );
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("table")).toBeVisible();
+  const report = await (
+    await request.get(`${target}/admin/booking/reports`, {
+      headers,
+      params: {
+        start: new Date(Date.now() - 86400000).toISOString(),
+        end: new Date(Date.now() + 86400000).toISOString(),
+      },
+    })
+  ).json();
+  expect(
+    report.items.reduce((n, r) => n + r.completed_primary_orders, 0),
+  ).toBeGreaterThan(0);
+  expect(
+    report.items.reduce((n, r) => n + r.completed_resale_orders, 0),
+  ).toBeGreaterThan(0);
+  expect(
+    report.items.find((r) => r.event_id === event.id).cancelled_orders,
+  ).toBe(1);
+  await capture("05-admin-reports-desktop");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await capture("06-admin-reports-mobile");
+  const regular = await (
+    await request.post(`${target}/auth/login`, {
+      data: { email: "demo@example.com", password: "password123" },
+    })
+  ).json();
+  expect(
+    (
+      await request.get(`${target}/admin/booking/reports`, {
+        headers: { Authorization: `Bearer ${regular.access_token}` },
+      })
+    ).status(),
+  ).toBe(403);
+});
+
 test("committed seed renders catalog, seller eligibility and movie showtimes", async ({
   page,
 }) => {

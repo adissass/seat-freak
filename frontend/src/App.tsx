@@ -24,6 +24,7 @@ import { PageState } from "@/components/page-state";
 import { BookingPage } from "@/pages/booking-page";
 import { BookingReceiptPage, MyTicketsPage } from "@/pages/booking-account";
 import { ResalePage } from "@/pages/resale-page";
+import { BookingAdminPage } from "@/pages/booking-admin";
 
 export default function App() {
   if (configurationError)
@@ -62,6 +63,7 @@ export default function App() {
                 <Route path="my-tickets" element={<MyTicketsPage />} />
                 <Route path="resale" element={<ResalePage />} />
                 <Route path="resale/mine" element={<ResalePage mine />} />
+                <Route path="admin/booking" element={<BookingAdminPage />} />
                 <Route path="orders/:orderId" element={<ReceiptPage />} />
                 <Route
                   path="checkout/events/:itemId"

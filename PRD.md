@@ -39,7 +39,7 @@ supports holds, simulated payment, owned tickets and cancellation. React connect
 assigned/GA and linked screening selection, hold review/recovery, persisted
 receipts, My Tickets and cancellation. Owner listings, a public resale market and
 atomic resale transfers are implemented through the shared booking flow.
-Administration remains implementation work. #46 supplies representative seed scenarios; see the plan for dependencies.
+Admin screens configure venue/section/seat drafts, publish bounded event and linked screening inventory, and report stored primary/resale transactions. #46 supplies representative seed scenarios. Final user evaluation and submission evidence remain under #50.
 
 Keep FastAPI, PostgreSQL and the approved React visual direction. Real purchases,
 real admission tickets and real payment processing are excluded. Stripe test

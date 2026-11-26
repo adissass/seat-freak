@@ -42,9 +42,11 @@ OPERATIONS = (
     ("get", "/admin/booking/events/{event_id}", None, b.BookingEventOut, 200, "admin"),
     ("patch", "/admin/booking/events/{event_id}", b.BookingEventIn, b.BookingEventOut, 200, "admin"),
     ("put", "/admin/booking/events/{event_id}/sections", b.EventSectionIn, b.EventSectionIn, 200, "admin"),
+    ("get", "/admin/booking/events/{event_id}/sections", None, Page[b.EventSectionIn], 200, "admin"),
     ("post", "/admin/booking/events/{event_id}/publish", None, b.BookingEventOut, 200, "admin"),
     ("put", "/admin/booking/theaters/{theater_id}/venue", b.TheaterLinkIn, b.TheaterLinkIn, 200, "admin"),
     ("put", "/admin/booking/showtimes/{showtime_id}/event", b.ScreeningLinkIn, b.ScreeningLinkIn, 200, "admin"),
+    ("get", "/admin/booking/screenings", None, Page[b.AdminScreeningOut], 200, "admin"),
     ("get", "/admin/booking/reports", None, Page[b.ReportRow], 200, "admin"),
 )
 

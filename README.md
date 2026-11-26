@@ -2,7 +2,7 @@
 
 Discover movies, concerts and sports, select seats or GA tickets, and complete a simulated booking. Developed for **CS4604: Database Management Systems** at Virginia Tech.
 
-**Current implementation:** API-backed catalogs, accounts, saves, alerts and local assigned-seat/GA booking through the React frontend and FastAPI/PostgreSQL backend. Booking includes holds, simulated payment, persisted receipts, My Tickets and eligible cancellation; linked movie screenings share the same flow. Owner resale includes listing management, a public market and safe ticket transfers. Booking administration remains pending. Legacy selection orders and the separate fixture demo remain available. External catalog data is cached; local stock is generated, with no real charge or admission tickets.
+**Current implementation:** API-backed catalogs, accounts, saves, alerts and local assigned-seat/GA booking through the React frontend and FastAPI/PostgreSQL backend. Booking includes holds, simulated payment, persisted receipts, My Tickets and eligible cancellation; linked movie screenings share the same flow. Owner resale includes listing management, a public market and safe ticket transfers. Admin screens configure venue layouts, event/screening inventory and stored sales/resale reports. Legacy selection orders and the separate fixture demo remain available. External catalog data is cached; local stock is generated, with no real charge or admission tickets.
 
 Revision `0008` adds the booking database foundation and a [typed API handoff](docs/booking-api-contract.md). Primary booking API routes and React screens are live; see the [booking walkthrough and recovery rules](frontend/README.md#local-booking). The broader planned OpenAPI artifact is separate from the live API.
 
@@ -207,12 +207,12 @@ decisions, response examples, and pending implementation boundaries.
 | Price alerts | `GET`/`POST /api/alerts`, `POST /api/alerts/{id}/reset`, `/pause`, `/resume`, `DELETE /api/alerts/{id}` |
 | Orders | `GET`/`POST /api/orders` (optional `Idempotency-Key` header makes retries return the original order), `POST /api/orders/{id}/cancel` (before the event or showtime starts) |
 | Local booking | Under `/api/booking`: public `GET /events/{id}/inventory`; authenticated `GET`/`POST /holds`, `POST /holds/release`, `GET`/`POST /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`, `GET /tickets`, `GET /tickets/{id}` |
-| Admin | `POST /api/admin/sync`, `GET /api/admin/sync-runs` |
+| Booking admin | Admin-only `/api/admin/booking`: venues, sections, seats, events, publication, theater/screening links and reports. React: `/admin/booking`. |
+| Provider sync admin | `POST /api/admin/sync`, `GET /api/admin/sync-runs` |
 
 Booking needs explicitly configured local stock; #46 adds representative demo
 scenarios. Catalog records without that configuration remain discovery-only.
-The React frontend still uses fixtures; exercise these backend routes through
-`/api/docs` until its integration work lands. See the [booking contract](docs/booking-api-contract.md)
+React API mode connects these routes; fixture demo mode remains separate. See the [booking contract](docs/booking-api-contract.md)
 for holds, required confirmation idempotency keys and decimal-string amounts.
 
 Price alerts are checked after every sync and whenever an alert is created, reset or resumed. Paused alerts are never triggered. Triggered alerts show up in `GET /api/alerts?triggered=true`.

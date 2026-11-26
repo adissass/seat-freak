@@ -1,6 +1,73 @@
 {
   "components": {
     "schemas": {
+      "AdminScreeningOut": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "anyOf": [
+              {
+                "maximum": 9223372036854775807,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "id": {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "title": "Id",
+            "type": "integer"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "theater_id": {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "title": "Theater Id",
+            "type": "integer"
+          },
+          "theater_name": {
+            "title": "Theater Name",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "venue_id": {
+            "anyOf": [
+              {
+                "maximum": 9223372036854775807,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue Id"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "theater_id",
+          "theater_name",
+          "venue_id",
+          "event_id",
+          "starts_at"
+        ],
+        "title": "AdminScreeningOut",
+        "type": "object"
+      },
       "AssignedHoldIn": {
         "additionalProperties": false,
         "properties": {
@@ -866,6 +933,37 @@
         "title": "OwnedTicketOut",
         "type": "object"
       },
+      "Page_AdminScreeningOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminScreeningOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "Page[AdminScreeningOut]",
+        "type": "object"
+      },
       "Page_BookingEventOut_": {
         "properties": {
           "items": {
@@ -926,6 +1024,37 @@
           "items"
         ],
         "title": "Page[BookingOrderOut]",
+        "type": "object"
+      },
+      "Page_EventSectionIn_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventSectionIn-Output"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "Page[EventSectionIn]",
         "type": "object"
       },
       "Page_OwnedTicketOut_": {
@@ -1157,6 +1286,12 @@
       "ReportRow": {
         "additionalProperties": false,
         "properties": {
+          "cancelled_orders": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Cancelled Orders",
+            "type": "integer"
+          },
           "completed_primary_orders": {
             "minimum": 0,
             "title": "Completed Primary Orders",
@@ -1177,6 +1312,18 @@
             "maximum": 9223372036854775807,
             "minimum": 1,
             "title": "Event Id",
+            "type": "integer"
+          },
+          "failed_orders": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Failed Orders",
+            "type": "integer"
+          },
+          "pending_orders": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Pending Orders",
             "type": "integer"
           },
           "primary_amount": {
@@ -1618,16 +1765,26 @@
         "additionalProperties": false,
         "properties": {
           "address": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Address",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
           },
           "capacity": {
-            "exclusiveMinimum": 0,
-            "maximum": 2147483647,
-            "title": "Capacity",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
           },
           "city": {
             "maxLength": 100,
@@ -1965,6 +2122,73 @@
       }
     },
     "/admin/booking/events/{event_id}/sections": {
+      "get": {
+        "operationId": "get_admin_booking_events_event_id_sections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_EventSectionIn_"
+                }
+              }
+            },
+            "description": "Recorded server result"
+          },
+          "401": {
+            "description": "Missing or expired authentication"
+          },
+          "403": {
+            "description": "Forbidden action; admin routes require is_admin"
+          },
+          "404": {
+            "description": "Unknown or non-owned resource"
+          },
+          "422": {
+            "description": "FastAPI request validation error (detail is a list of field errors)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "GET /admin/booking/events/{event_id}/sections",
+        "x-access": "admin",
+        "x-implementation-status": "planned"
+      },
       "put": {
         "operationId": "put_admin_booking_events_event_id_sections",
         "parameters": [
@@ -2106,6 +2330,65 @@
           }
         ],
         "summary": "GET /admin/booking/reports",
+        "x-access": "admin",
+        "x-implementation-status": "planned"
+      }
+    },
+    "/admin/booking/screenings": {
+      "get": {
+        "operationId": "get_admin_booking_screenings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AdminScreeningOut_"
+                }
+              }
+            },
+            "description": "Recorded server result"
+          },
+          "401": {
+            "description": "Missing or expired authentication"
+          },
+          "403": {
+            "description": "Forbidden action; admin routes require is_admin"
+          },
+          "404": {
+            "description": "Unknown or non-owned resource"
+          },
+          "422": {
+            "description": "FastAPI request validation error (detail is a list of field errors)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "GET /admin/booking/screenings",
         "x-access": "admin",
         "x-implementation-status": "planned"
       }

@@ -195,6 +195,8 @@ class VenueIn(BookingModel):
 
 class VenueOut(VenueIn):
     id: BookingId
+    address: str | None
+    capacity: int | None
 
 
 class SectionIn(BookingModel):
@@ -262,7 +264,20 @@ class ReportRow(BookingModel):
     completed_resale_orders: int = Field(ge=0)
     primary_amount: ReportMoney
     resale_amount: ReportMoney
+    failed_orders: int = Field(default=0, ge=0)
+    cancelled_orders: int = Field(default=0, ge=0)
+    pending_orders: int = Field(default=0, ge=0)
     currency: BookingCurrency = "USD"
+
+
+class AdminScreeningOut(BookingModel):
+    id: BookingId
+    title: str
+    theater_id: BookingId
+    theater_name: str
+    venue_id: BookingId | None
+    event_id: BookingId | None
+    starts_at: AwareDatetime
 
 
 class BookingError(BookingModel):
