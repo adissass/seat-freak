@@ -117,11 +117,11 @@ Limitations of the fixtures:
 - **Prices:** prices are illustrative estimates, and `null` means unavailable.
 - **Posters:** they're local SVGs, and two movies deliberately have none.
 
-### Remaining for live integration (#29)
+### API integration boundary (#29)
 
-- **Swap the data source:** replace `movie-source.ts` with an adapter over `GET /api/movies`, `/api/movies/{id}` and `/api/movies/{id}/showtimes` (`zip` or `lat/lon`, `radius_miles`, `day`), mapping the responses onto the same types.
-- **Use the API's data:** `poster_url`, `release_date`, `runtime_minutes` and the showtime `timezone`.
-- **Confirm the contract with the backend owner:** in particular, unknown ZIPs return 422 from the API rather than an empty result, and a showtime with no estimate comes back as `price: null`, which the fixtures already model.
+Keep `movie-source.ts` fixture-only. API mode already uses the canonical movie/detail/showtime endpoints in `api-catalog.tsx`; do not replace the standalone demo with backend calls or add another request layer.
+
+#29 still owns validation of API location/date controls, returned metadata and configured screening links against its full acceptance criteria. Unknown ZIPs return 422, missing prices remain `null`, and provider observations never promise local stock. Seat/GA booking and the shared screening checkout belong to #32.
 
 Saved items and the latest receipt live in React memory and reset on reload.
 The demo checkout does not take payment, reserve inventory, or save an order
