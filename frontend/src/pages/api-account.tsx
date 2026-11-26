@@ -204,6 +204,7 @@ export function SavedPage() {
                   saved.reload();
                 } catch (e) {
                   setError((e as Error).message);
+                  saved.reload();
                 } finally {
                   busy.current = false;
                   setPending(null);
