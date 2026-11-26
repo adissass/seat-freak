@@ -3,6 +3,33 @@ import type { Listing } from "@/data/events";
 import { formatMoney } from "@/data/events";
 import { Separator } from "@/components/ui/separator";
 
+export function BookingSummary({
+  totalCents,
+  title,
+  children,
+}: {
+  totalCents: number | undefined;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="order-summary booking-summary" aria-label={title}>
+      <h2>{title}</h2>
+      <p className="summary-total">
+        <span>Total</span>
+        <strong className="price">
+          {totalCents === undefined ? "Unavailable" : formatMoney(totalCents)}
+        </strong>
+      </p>
+      <Separator />
+      {children}
+      <p className="fine-print">
+        USD · simulated payment · no real charge or admission.
+      </p>
+    </section>
+  );
+}
+
 export function OrderSummary({
   listing,
   quantity,

@@ -426,7 +426,7 @@ test("login, movie watchlist, alerts, persisted receipt and cancellation", async
   ).toBeTruthy();
   await expect(page.getByRole("link", { name: "Choose offer" })).toHaveCount(0);
   await expect(
-    page.getByText("Provider price only · seat booking coming soon"),
+    page.getByText("Provider price only · local inventory is separate"),
   ).toBeVisible();
   // Keep legacy selection-order regression coverage, independently of discovery's future booking handoff.
   await page.goto(`/checkout/movies/2?listing=21&day=${starts.slice(0, 10)}`);

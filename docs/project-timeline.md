@@ -84,12 +84,12 @@ backend work; course framework requirements have not been independently checked.
 Created the following issues, assigned to **AwabEltigani**, labeled `bug`, and
 added to **Seat Freak Development → Todo**:
 
-| Priority | Issue | Expected result |
-|---|---|---|
-| High | [#6 Reject missing/default JWT secrets](https://github.com/adissass/seat-freak/issues/6) | Explicit valid configuration; clear startup failure for placeholders. |
-| High | [#7 Block unavailable seller listings](https://github.com/adissass/seat-freak/issues/7) | Old price snapshots cannot authorize unavailable tickets. |
-| Medium | [#8 Reconcile reinstated event status](https://github.com/adissass/seat-freak/issues/8) | Reinstatement and conflicting providers follow a deterministic policy. |
-| Medium | [#9 Fix sync freshness identity](https://github.com/adissass/seat-freak/issues/9) | Changed coordinates/radius cannot incorrectly reuse a prior sync. |
+| Priority | Issue                                                                                    | Expected result                                                        |
+| -------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| High     | [#6 Reject missing/default JWT secrets](https://github.com/adissass/seat-freak/issues/6) | Explicit valid configuration; clear startup failure for placeholders.  |
+| High     | [#7 Block unavailable seller listings](https://github.com/adissass/seat-freak/issues/7)  | Old price snapshots cannot authorize unavailable tickets.              |
+| Medium   | [#8 Reconcile reinstated event status](https://github.com/adissass/seat-freak/issues/8)  | Reinstatement and conflicting providers follow a deterministic policy. |
+| Medium   | [#9 Fix sync freshness identity](https://github.com/adissass/seat-freak/issues/9)        | Changed coordinates/radius cannot incorrectly reuse a prior sync.      |
 
 These came from code review, not an independently rerun full backend suite.
 Each ticket includes reproduction steps and regression-test acceptance criteria;
@@ -144,11 +144,22 @@ reproduce the behavior before applying a fix.
   standalone fixture flow. Historical tickets remain readable if later event
   configuration is removed.
 
+## November 25, 2026 — Connected primary booking UI (#32)
+
+- #46/#47 are merged; #58 reconciled discovery/auth work and #59 completed
+  account acceptance. #27's merged discovery implementation was verified before
+  starting the booking screens.
+- React now connects assigned/GA and configured movie bookings to server-owned
+  holds, replay-safe simulated confirmation, persisted receipts/My Tickets and
+  cancellation. Provider listings and legacy orders remain separate.
+- Real seeded browser evidence includes persisted purchases, cancellation,
+  account isolation and competing buyers; failure/expiry/retry cases also have
+  controlled desktop/mobile coverage. See [#32 evidence](evidence/issue-32/README.md).
+
 ## Next handoff
 
-- Review/merge #46 seed and #47 service, then connect #32's booking UI alongside
-  #27/#28 discovery/auth. Finish #48 resale, #49 admin and #50 submission acceptance.
-- Coordinate #27/#28 and movie discovery; their catalog/auth work need not wait
-  for the booking engine where the tickets define independent scope.
-- Investigate failed current-main backend CI before the next implementation merge.
+- Review/merge #32's connected UI and evidence. Finish #48 resale, #49 admin
+  and #50 submission acceptance; #29 still owns broader movie catalog acceptance.
+- Reconcile the remaining supporting frontend tickets against the merged code
+  before rebuilding features that are already implemented.
 - Keep setup, product scope and historical checkpoints distinct when updating docs.

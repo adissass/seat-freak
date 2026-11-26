@@ -2,9 +2,9 @@
 
 Discover movies, concerts and sports, select seats or GA tickets, and complete a simulated booking. Developed for **CS4604: Database Management Systems** at Virginia Tech.
 
-**Current implementation:** catalog aggregation, source-price comparison, accounts, saves, alerts and legacy selection orders; the React frontend supports API-backed catalogs, accounts and legacy selection orders, plus a separate fixture-based demo. The backend supports local primary seat allocation, holds, simulated payment and owned-ticket cancellation; React booking screens, resale and booking administration remain pending. External catalog data is cached in PostgreSQL; booking uses generated local inventory, with no real charge or admission tickets.
+**Current implementation:** API-backed catalogs, accounts, saves, alerts and local assigned-seat/GA booking through the React frontend and FastAPI/PostgreSQL backend. Booking includes holds, simulated payment, persisted receipts, My Tickets and eligible cancellation; linked movie screenings share the same flow. Resale and booking administration remain pending. Legacy selection orders and the separate fixture demo remain available. External catalog data is cached; local stock is generated, with no real charge or admission tickets.
 
-Revision `0008` adds the booking database foundation and a [typed API handoff](docs/booking-api-contract.md). Primary booking API routes are live; React booking screens remain pending. The broader planned OpenAPI artifact is separate from the live API.
+Revision `0008` adds the booking database foundation and a [typed API handoff](docs/booking-api-contract.md). Primary booking API routes and React screens are live; see the [booking walkthrough and recovery rules](frontend/README.md#local-booking). The broader planned OpenAPI artifact is separate from the live API.
 
 See [product scope](PRD.md), the [schema reconciliation](docs/dbms/schema-reconciliation.md), the [booking implementation plan](docs/dbms/booking-implementation-plan.md), and the [project timeline](docs/project-timeline.md).
 

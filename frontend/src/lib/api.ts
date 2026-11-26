@@ -12,6 +12,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status = 0,
+    public code?: string,
   ) {
     super(message);
   }
@@ -61,8 +62,14 @@ export async function api<T>(
             ? detail
                 .map((d: { msg?: string }) => d.msg ?? "Invalid value")
                 .join(". ")
-            : `Request failed (${response.status}). Please try again.`;
-    throw new ApiError(message, response.status);
+            : typeof detail?.message === "string"
+              ? detail.message
+              : `Request failed (${response.status}). Please try again.`;
+    throw new ApiError(
+      message,
+      response.status,
+      typeof detail?.code === "string" ? detail.code : undefined,
+    );
   }
   if (payload === null)
     throw new ApiError(

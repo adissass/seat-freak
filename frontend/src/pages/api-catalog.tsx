@@ -27,6 +27,7 @@ import type {
   Showtime,
 } from "@/lib/api";
 import { useResource } from "@/lib/use-resource";
+import { BookingEntry } from "@/components/booking-entry";
 
 export function Artwork({
   title,
@@ -407,6 +408,7 @@ export function ApiEventPage() {
             </div>
             <SaveItemButton kind="event" itemId={data.event.id} />
           </div>
+          <BookingEntry eventId={data.event.id} />
           <div className="event-detail-grid">
             <div>
               <Artwork title={data.event.name} image={data.event.image_url} />
@@ -437,7 +439,7 @@ export function ApiEventPage() {
               <h2>Compare sellers.</h2>
               <p>
                 Stored provider prices are separate from local ticket inventory.
-                Seat selection is coming soon.
+                Local booking availability is shown separately above.
               </p>
               {data.offers.map((price) => (
                 <Offer key={price.listing_id} price={price} />
@@ -631,6 +633,30 @@ export function ApiMoviePage() {
                   />
                 ) : (
                   <p>Price unavailable</p>
+                )}
+                {show.booking_event_id !== null && (
+                  <div className="booking-screening">
+                    <Button
+                      role="link"
+                      nativeButton={false}
+                      render={
+                        <Link
+                          to={`/book/events/${id(show.booking_event_id)}`}
+                        />
+                      }
+                    >
+                      Choose local tickets
+                    </Button>
+                    <p className="fine-print">
+                      Availability checked on the next screen.
+                    </p>
+                  </div>
+                )}
+                {show.booking_event_id === null && (
+                  <p className="fine-print">
+                    Discovery only · no local booking configured for this
+                    showing.
+                  </p>
                 )}
               </article>
             ))}

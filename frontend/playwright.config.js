@@ -14,12 +14,20 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testIgnore: ["**/api.spec.js", "**/api-smoke.spec.js"],
+      testIgnore: [
+        "**/api.spec.js",
+        "**/api-smoke.spec.js",
+        "**/booking.spec.js",
+      ],
       use: { viewport: { width: 1440, height: 1000 } },
     },
     {
       name: "mobile",
-      testIgnore: ["**/api.spec.js", "**/api-smoke.spec.js"],
+      testIgnore: [
+        "**/api.spec.js",
+        "**/api-smoke.spec.js",
+        "**/booking.spec.js",
+      ],
       use: {
         viewport: { width: 390, height: 844 },
         isMobile: true,
@@ -36,7 +44,7 @@ export default defineConfig({
     },
     {
       name: "api-desktop",
-      testMatch: "**/api.spec.js",
+      testMatch: ["**/api.spec.js", "**/booking.spec.js"],
       use: {
         baseURL: "http://127.0.0.1:4176",
         viewport: { width: 1440, height: 1000 },
@@ -44,7 +52,7 @@ export default defineConfig({
     },
     {
       name: "api-mobile",
-      testMatch: "**/api.spec.js",
+      testMatch: ["**/api.spec.js", "**/booking.spec.js"],
       use: {
         baseURL: "http://127.0.0.1:4176",
         viewport: { width: 390, height: 844 },
