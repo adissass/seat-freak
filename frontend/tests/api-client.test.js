@@ -326,6 +326,9 @@ test("return destinations stay inside the app", async () => {
     "/\\evil.example",
     "/login",
     "/register",
+    "/login/",
+    "/REGISTER?returnTo=/saved",
+    "/%6cogin",
     "/\n/evil.example",
   ])
     assert.equal(safeReturn(unsafe, origin), "/");

@@ -55,10 +55,27 @@ test("committed seed renders catalog, seller eligibility and movie showtimes", a
 
 test("registration, explicit login, reload and logout use the real API", async ({
   page,
-}) => {
+}, testInfo) => {
+  await page.clock.install({ time: new Date() });
+  const capture = async (name) => {
+    const path = testInfo.outputPath(`${name}.png`);
+    await page.screenshot({ path, fullPage: true });
+    await testInfo.attach(name, { path, contentType: "image/png" });
+  };
+  const mutations = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST")
+      mutations.push(new URL(request.url()).pathname);
+  });
   const email = `smoke-${crypto.randomUUID()}@example.com`;
-  await page.goto("/register");
-  await page.getByLabel("Your name").fill("Seeded Smoke");
+  const destination = "/saved?from=account-check";
+  await page.goto(destination);
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Sign in", exact: true })
+    .click();
+  await page.getByRole("link", { name: "New here? Create an account" }).click();
+  await page.getByLabel("Your name").fill("Account Demo");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("smoke-password");
   await page
@@ -67,15 +84,87 @@ test("registration, explicit login, reload and logout use the real API", async (
   await expect(
     page.getByRole("heading", { name: "Your account is ready." }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Sign in", exact: true }).last().click();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+  await capture("01-registration-ready-desktop");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Sign in", exact: true })
+    .click();
+  // A duplicate registration returns a real backend error without signing in.
+  const loginUrl = page.url();
+  await page.getByRole("link", { name: "New here? Create an account" }).click();
+  await page.getByLabel("Your name").fill("Account Demo");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("smoke-password");
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Email is already registered",
+  );
+  await page.goto(loginUrl);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("wrong-password");
+  await page.getByLabel("Password", { exact: true }).press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Invalid email or password");
+  await page.getByLabel("Password", { exact: true }).fill("");
+  await capture("02-invalid-login-desktop");
+  await page.getByLabel("Password", { exact: true }).fill("smoke-password");
+  await page.getByLabel("Password", { exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page).toHaveURL(
+    new RegExp(`${destination.replace("?", "\\?")}$`),
+  );
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Nothing saved. Yet." }),
+  ).toBeVisible();
+  await capture("03-restored-account-desktop");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("04-restored-account-mobile");
+  const expiry = await page.evaluate(() => {
+    const token = sessionStorage.getItem("seatfreak.accessToken");
+    return JSON.parse(
+      atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    ).exp;
+  });
+  await page.clock.fastForward(expiry * 1000 - Date.now() + 1000);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Your session expired" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+  await capture("05-expired-session-mobile");
+  // The test clock advanced only the browser; sign in again against the real server.
+  await page.clock.setFixedTime(new Date());
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Sign in", exact: true })
+    .click();
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("smoke-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   expect(
     await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
   ).toBeNull();
+  await capture("06-signed-out-mobile");
+  expect(
+    mutations.every((path) =>
+      ["/api/auth/register", "/api/auth/login"].includes(path),
+    ),
+  ).toBe(true);
 });
