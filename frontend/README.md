@@ -251,3 +251,15 @@ configured test database, never an application database containing data you need
 
 For static hosting, configure a fallback to `index.html` so direct route links
 work; Vite's development and preview servers already provide this behavior.
+
+### Movie showtime links
+
+API movie details accept `zip` (five digits or ZIP+4), `day` (`YYYY-MM-DD`),
+and `radius_miles` (1–200, including decimals; default 25). For example:
+`/movies/2?zip=24060&day=2026-12-01&radius_miles=50`.
+Valid links normalize whitespace/numeric formatting without adding browser-history
+entries. Malformed, duplicate or unsupported filters block the showtime request;
+correct the fields or use **Clear showtime filters**. Reload and Back/Forward
+restore valid filters. The server decides whether a ZIP is known and whether a
+calendar day is within its configured timezone's one-year window; errors and
+network retry stay explicit. No location permission is requested automatically.
