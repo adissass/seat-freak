@@ -54,6 +54,7 @@ const user = { id: 1, display_name: "Demo User", email: "demo@example.com" };
 async function setup(page) {
   const state = {
     saved: [],
+    nextSavedId: 5,
     orders: [],
     alerts: [],
     orderPosts: 0,
@@ -132,8 +133,16 @@ async function setup(page) {
     if (path === "/watchlist" && method === "GET") return reply(state.saved);
     if (path === "/watchlist" && method === "POST") {
       const body = request.postDataJSON();
+      if (
+        state.saved.some((item) =>
+          body.event_id
+            ? item.event?.id === body.event_id
+            : item.movie?.id === body.movie_id,
+        )
+      )
+        return reply({ detail: "Already in your watchlist" }, 409);
       const item = {
-        id: 5,
+        id: state.nextSavedId++,
         item_type: body.movie_id ? "movie" : "event",
         movie: body.movie_id ? movie : null,
         event: body.event_id ? event : null,
@@ -141,8 +150,11 @@ async function setup(page) {
       state.saved.push(item);
       return reply(item, 201);
     }
-    if (path === "/watchlist/5" && method === "DELETE") {
-      state.saved = [];
+    if (/^\/watchlist\/\d+$/.test(path) && method === "DELETE") {
+      const target = Number(path.split("/").pop());
+      if (!state.saved.some((item) => item.id === target))
+        return reply({ detail: "Not found" }, 404);
+      state.saved = state.saved.filter((item) => item.id !== target);
       return route.fulfill({ status: 204 });
     }
     if (path === "/orders" && method === "GET") return reply(state.orders);
@@ -1029,4 +1041,255 @@ test("invalid credentials can be submitted by keyboard without storing a token",
   expect(
     await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
   ).toBeNull();
+});
+
+test("event bookmarks return through sign-in, persist on reload and preserve overlapping movie IDs", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  state.saved = [
+    {
+      id: 6,
+      item_type: "movie",
+      event: null,
+      movie: { ...movie, id: event.id },
+    },
+  ];
+  state.nextSavedId = 7;
+  await page.goto("/events/1");
+  await page
+    .getByRole("link", { name: "Sign in to save", exact: true })
+    .click();
+  await expect(page).toHaveURL(/returnTo=%2Fevents%2F1/);
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("/events/1");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Saved", exact: true }).click();
+  await expect(page.locator(".event-card")).toHaveCount(2);
+  await page.screenshot({
+    path: info.outputPath("saved-event-mixed-list.png"),
+    fullPage: true,
+  });
+  await page
+    .locator(".events-grid > div")
+    .filter({ hasText: event.name })
+    .getByRole("button", { name: "Remove saved item", exact: true })
+    .click();
+  await expect(page.locator(".event-card")).toHaveCount(1);
+  await expect(page.locator(".event-card")).toContainText(movie.title);
+  expect(state.saved.map((item) => item.item_type)).toEqual(["movie"]);
+  await page.goto("/events/1");
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Unsave", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeVisible();
+  expect(state.saved.map((item) => item.item_type)).toEqual(["movie"]);
+});
+
+test("event save failures and duplicate conflicts recover from authoritative watchlist state", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  await login(page, "/events/1");
+  let fail = true,
+    duplicate = false;
+  await page.route("**/api/watchlist", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    if (fail)
+      return route.fulfill({ status: 503, json: { detail: "unavailable" } });
+    if (duplicate) {
+      state.saved = [{ id: 5, item_type: "event", event, movie: null }];
+      return route.fulfill({
+        status: 409,
+        json: { detail: "Already in your watchlist" },
+      });
+    }
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("server couldn’t");
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  expect(state.saved).toHaveLength(0);
+  fail = false;
+  duplicate = true;
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Already in your watchlist",
+  );
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeEnabled();
+  let removeFails = true;
+  await page.route("**/api/watchlist/5", (route) =>
+    removeFails
+      ? route.fulfill({ status: 503, json: { detail: "unavailable" } })
+      : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Unsave", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("server couldn’t");
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeEnabled();
+  await page.locator(".event-page-heading").screenshot({
+    path: info.outputPath("saved-event-failed-unsave.png"),
+  });
+  removeFails = false;
+  await page.getByRole("button", { name: "Unsave", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  expect(state.saved).toHaveLength(0);
+});
+
+test("saved-event list refreshes a concurrently deleted bookmark and retries failed removal", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  state.saved = [{ id: 5, item_type: "event", event, movie: null }];
+  await login(page, "/saved");
+  await expect(page.locator(".event-card")).toHaveCount(1);
+  let fail = true;
+  await page.route("**/api/watchlist/5", (route) =>
+    fail
+      ? route.fulfill({ status: 503, json: { detail: "unavailable" } })
+      : route.fallback(),
+  );
+  await page
+    .getByRole("button", { name: "Remove saved item", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("server couldn’t");
+  await expect(page.locator(".event-card")).toHaveCount(1);
+  fail = false;
+  state.saved = [];
+  await page
+    .getByRole("button", { name: "Remove saved item", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("Not found");
+  await expect(
+    page.getByRole("heading", { name: "Nothing saved. Yet." }),
+  ).toBeVisible();
+  await expect(page.locator(".event-card")).toHaveCount(0);
+});
+
+test("unavailable event targets do not save and a removed target recovers to the empty list", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/events/1");
+  await page.route("**/api/watchlist", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 404, json: { detail: "Event not found" } })
+      : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Event not found");
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  expect(state.saved).toHaveLength(0);
+  state.saved = [{ id: 5, item_type: "event", event, movie: null }];
+  await page.goto("/saved");
+  await expect(page.locator(".event-card")).toHaveCount(1);
+  state.saved = [];
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Nothing saved. Yet." }),
+  ).toBeVisible();
+  await page.route("**/api/events/1", (route) =>
+    route.fulfill({ status: 404, json: { detail: "Event not found" } }),
+  );
+  await page.goto("/events/1");
+  await expect(page.getByRole("alert").first()).toContainText(
+    "Event not found",
+  );
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("expired event-save sessions clear private state and another account starts empty", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/events/1");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeVisible();
+  await page.route("**/api/watchlist/5", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Not authenticated" } }),
+  );
+  await page.getByRole("button", { name: "Unsave", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Sign in to save", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+  await page.goto("/saved");
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  state.user = { ...user, id: 2, display_name: "Another event fan" };
+  state.saved = [];
+  await login(page, "/saved");
+  await expect(
+    page.getByRole("heading", { name: "Nothing saved. Yet." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toHaveCount(0);
+});
+
+test("an in-flight event save cannot repopulate the watchlist after logout", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/events/1");
+  let release, started;
+  const pending = new Promise((resolve) => (release = resolve)),
+    entered = new Promise((resolve) => (started = resolve));
+  await page.route("**/api/watchlist", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    started();
+    await pending;
+    return route.fulfill({
+      status: 201,
+      json: { id: 5, item_type: "event", event, movie: null },
+    });
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await entered;
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  release();
+  await expect(
+    page.getByRole("link", { name: "Sign in to save", exact: true }),
+  ).toBeVisible();
+  state.user = { ...user, id: 2, display_name: "New event fan" };
+  state.saved = [];
+  await login(page, "/saved");
+  await expect(
+    page.getByRole("heading", { name: "Nothing saved. Yet." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toHaveCount(0);
 });

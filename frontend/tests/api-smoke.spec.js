@@ -877,3 +877,126 @@ test("owner lists a ticket, buyer completes resale, and both histories retain th
     .click();
   await expect(page.getByText("Owner resale · sold")).toBeVisible();
 });
+
+test("saved events persist beside movies and remain isolated between real accounts", async ({
+  page,
+  request,
+}, testInfo) => {
+  const events = await (
+    await request.get(`${target}/events`, {
+      params: { q: "Demo: Assigned Seats" },
+    })
+  ).json();
+  const event = events.items[0];
+  expect(event).toBeTruthy();
+  const movies = await (
+    await request.get(`${target}/movies`, { params: { limit: 1 } })
+  ).json();
+  const movie = movies.items[0];
+  expect(movie).toBeTruthy();
+  const email = `saved-event-${crypto.randomUUID()}@example.com`;
+  expect(
+    (
+      await request.post(`${target}/auth/register`, {
+        data: {
+          email,
+          password: "saved-event-password",
+          display_name: "Saved Event Fan",
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  await page.goto(`/events/${event.id}`);
+  await page
+    .getByRole("link", { name: "Sign in to save", exact: true })
+    .click();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("saved-event-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(`/events/${event.id}`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Unsave", exact: true }),
+  ).toBeVisible();
+  const token = await page.evaluate(() =>
+    sessionStorage.getItem("seatfreak.accessToken"),
+  );
+  const headers = { Authorization: `Bearer ${token}` };
+  expect(
+    (
+      await request.post(`${target}/watchlist`, {
+        headers,
+        data: { movie_id: movie.id },
+      })
+    ).status(),
+  ).toBe(201);
+  // The movie was added outside this tab; reload to restore both server bookmarks.
+  await page.goto("/saved");
+  await expect(page.locator(".event-card")).toHaveCount(2);
+  await page.evaluate(() => document.fonts.ready);
+  await page
+    .locator(".event-card img")
+    .evaluateAll((images) =>
+      Promise.all(images.map((image) => image.decode().catch(() => {}))),
+    );
+  await page.screenshot({
+    path: testInfo.outputPath("saved-events-seeded-desktop.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: testInfo.outputPath("saved-events-seeded-mobile.png"),
+    fullPage: true,
+  });
+  await page
+    .locator(".events-grid > div")
+    .filter({ hasText: event.name })
+    .getByRole("button", { name: "Remove saved item", exact: true })
+    .click();
+  await expect(page.locator(".event-card")).toHaveCount(1);
+  await expect(page.locator(".event-card")).toContainText(movie.title);
+  const saved = await (
+    await request.get(`${target}/watchlist`, { headers })
+  ).json();
+  expect(saved.map((item) => item.item_type)).toEqual(["movie"]);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  const second = `saved-other-${crypto.randomUUID()}@example.com`;
+  expect(
+    (
+      await request.post(`${target}/auth/register`, {
+        data: {
+          email: second,
+          password: "saved-event-password",
+          display_name: "Another Event Fan",
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Sign in", exact: true })
+    .click();
+  await page.getByLabel("Email", { exact: true }).fill(second);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("saved-event-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Nothing saved. Yet." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: movie.title, exact: true }),
+  ).toHaveCount(0);
+});
