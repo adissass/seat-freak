@@ -182,7 +182,7 @@ export function AlertForm({
     [pending, setPending] = useState(false);
   const busy = useRef(false);
   if (!auth.user)
-    return <p className="fine-print">Sign in to set a USD price alert.</p>;
+    return <p className="fine-print">Sign in to set a provider-price alert.</p>;
   return (
     <form
       className="alert-form"
@@ -203,7 +203,7 @@ export function AlertForm({
           });
           setMessage(
             alert.triggered_at
-              ? "Alert saved. A matching price is already available."
+              ? "Alert saved. A stored price matched your target."
               : "Price alert saved.",
           );
         } catch (error) {
@@ -214,6 +214,10 @@ export function AlertForm({
         }
       }}
     >
+      <p className="fine-print">
+        Provider-price alerts watch stored prices, including illustrative seed
+        estimates. Local ticket availability and reservations are separate.
+      </p>
       <label htmlFor={`alert-${kind}-${itemId}`}>
         Alert me at or below (USD)
       </label>

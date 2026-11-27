@@ -437,10 +437,11 @@ function AlertsContent() {
     <>
       <div className="section-heading">
         <div>
-          <h1>Prices worth watching.</h1>
+          <h1>Provider-price alerts</h1>
           <p>
-            Create an alert from any event or movie detail page. Matches appear
-            here after price checks.
+            Set a target on an event or movie detail page. A past match records
+            what the app observed at that time. Check the detail page for
+            current offers. Local ticket availability is shown separately.
           </p>
         </div>
       </div>
@@ -462,7 +463,7 @@ function AlertsContent() {
             </p>
             {alert.triggered_at && (
               <p>
-                Matched{" "}
+                Previously matched{" "}
                 {alert.triggered_price
                   ? money(
                       alert.triggered_price.min_price,
@@ -470,6 +471,8 @@ function AlertsContent() {
                     )
                   : "a stored price"}{" "}
                 on {new Date(alert.triggered_at).toLocaleString()}
+                {alert.triggered_price?.source === "seed" &&
+                  " · Illustrative seed estimate"}
               </p>
             )}
           </div>
