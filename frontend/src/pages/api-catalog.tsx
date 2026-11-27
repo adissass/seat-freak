@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { PageState } from "@/components/page-state";
 import {
@@ -60,15 +65,30 @@ export function Artwork({
     </div>
   );
 }
-export function EventTile({ event }: { event: EventSummary }) {
+export function EventTile({
+  event,
+  returnSearch,
+}: {
+  event: EventSummary;
+  returnSearch?: string;
+}) {
+  const returnState = returnSearch
+    ? { eventCatalogSearch: returnSearch }
+    : undefined;
   return (
     <article className="event-card">
-      <Link to={`/events/${id(event.id)}`} aria-label={`View ${event.name}`}>
+      <Link
+        to={`/events/${id(event.id)}`}
+        state={returnState}
+        aria-label={`View ${event.name}`}
+      >
         <Artwork title={event.name} image={event.image_url} />
       </Link>
       <div className="event-card-heading">
         <h3>
-          <Link to={`/events/${event.id}`}>{event.name}</Link>
+          <Link to={`/events/${event.id}`} state={returnState}>
+            {event.name}
+          </Link>
         </h3>
       </div>
       <p className="event-time">
@@ -92,7 +112,7 @@ export function EventTile({ event }: { event: EventSummary }) {
         <Button
           role="link"
           nativeButton={false}
-          render={<Link to={`/events/${event.id}`} />}
+          render={<Link to={`/events/${event.id}`} state={returnState} />}
         >
           Compare
         </Button>
@@ -142,11 +162,51 @@ export function MovieTile({
     </article>
   );
 }
+const eventCategories = ["Music", "Sports", "Arts & Theatre"];
+
+function normalizeEventParams(params: URLSearchParams) {
+  const next = new URLSearchParams();
+  for (const [key, maxLength] of [
+    ["q", 200],
+    ["city", 100],
+  ] as const) {
+    const value = params.get(key)?.slice(0, maxLength).trim();
+    if (value) next.set(key, value);
+  }
+  const category = params.get("category");
+  if (category && eventCategories.includes(category))
+    next.set("category", category);
+  if (params.get("sort") === "price") next.set("sort", "price");
+  for (const key of ["from", "to"]) {
+    const value = params.get(key);
+    if (!value) continue;
+    try {
+      eventDateRange(value, "");
+      next.set(key, value);
+    } catch {
+      // Ignore malformed direct URL dates. Valid reversed ranges remain editable.
+    }
+  }
+  const offset = params.get("offset") ?? "";
+  if (/^\d+$/.test(offset) && Number(offset) > 0 && Number(offset) <= 1000000)
+    next.set("offset", String(Number(offset)));
+  return next;
+}
+
 export function CatalogPage({ movies = false }: { movies?: boolean }) {
-  const [params, setParams] = useSearchParams();
+  const [rawParams, setParams] = useSearchParams();
+  const params = movies ? rawParams : normalizeEventParams(rawParams);
+  const canonical = params.toString();
+  const rawSearch = rawParams.toString();
+  useEffect(() => {
+    if (canonical !== rawSearch) setParams(canonical, { replace: true });
+  }, [canonical, rawSearch, setParams]);
+  const queryText = params.get("q") ?? "";
+  const city = params.get("city") ?? "";
+  const [cityDraft, setCityDraft] = useState(city);
   const [draft, setDraft] = useState(params.get("q") ?? "");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
   let dates: { start?: string; end?: string } = {},
     dateError = "";
   try {
@@ -154,7 +214,10 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
   } catch (error) {
     dateError = (error as Error).message;
   }
-  useEffect(() => setDraft(params.get("q") ?? ""), [params]);
+  useEffect(() => {
+    setDraft(queryText);
+    setCityDraft(city);
+  }, [queryText, city]);
   const rawOffset = Number(params.get("offset") ?? 0);
   const offset =
     Number.isSafeInteger(rawOffset) && rawOffset >= 0 && rawOffset <= 1000000
@@ -206,7 +269,16 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
         className="api-search"
         onSubmit={(e) => {
           e.preventDefault();
-          update("q", draft);
+          const next = new URLSearchParams(params);
+          for (const [key, value] of [
+            ["q", draft],
+            ...(movies ? [] : [["city", cityDraft]]),
+          ]) {
+            if (value.trim()) next.set(key, value.trim());
+            else next.delete(key);
+          }
+          next.delete("offset");
+          setParams(movies ? next : normalizeEventParams(next));
         }}
       >
         <label>
@@ -233,9 +305,10 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
             <label>
               City
               <input
-                value={params.get("city") ?? ""}
+                autoComplete="off"
+                value={cityDraft}
                 maxLength={100}
-                onChange={(e) => update("city", e.target.value)}
+                onChange={(e) => setCityDraft(e.target.value)}
               />
             </label>
             <label>
@@ -244,10 +317,7 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
                 type="date"
                 value={from}
                 aria-invalid={Boolean(dateError)}
-                onChange={(e) => {
-                  setFrom(e.target.value);
-                  update("offset", "");
-                }}
+                onChange={(e) => update("from", e.target.value)}
               />
             </label>
             <label>
@@ -256,10 +326,7 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
                 type="date"
                 value={to}
                 aria-invalid={Boolean(dateError)}
-                onChange={(e) => {
-                  setTo(e.target.value);
-                  update("offset", "");
-                }}
+                onChange={(e) => update("to", e.target.value)}
               />
             </label>
             <label>
@@ -269,9 +336,9 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
                 onChange={(e) => update("category", e.target.value)}
               >
                 <option value="">All categories</option>
-                <option>Music</option>
-                <option>Sports</option>
-                <option>Arts &amp; Theatre</option>
+                {eventCategories.map((category) => (
+                  <option key={category}>{category}</option>
+                ))}
               </select>
             </label>
             <label>
@@ -292,8 +359,7 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
           variant="outline"
           onClick={() => {
             setDraft("");
-            setFrom("");
-            setTo("");
+            setCityDraft("");
             setParams({});
           }}
         >
@@ -318,7 +384,11 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
                   <MovieTile key={movie.id} movie={movie} showSave />
                 ))
               : (result.data.items as EventSummary[]).map((event) => (
-                  <EventTile key={event.id} event={event} />
+                  <EventTile
+                    key={event.id}
+                    event={event}
+                    returnSearch={canonical}
+                  />
                 ))}
           </div>
           {result.data.items.length === 0 && (
@@ -402,14 +472,21 @@ export async function eventOffers(eventId: number, signal?: AbortSignal) {
 }
 export function ApiEventPage() {
   const { eventId } = useParams();
+  const { state } = useLocation();
+  const search =
+    typeof state?.eventCatalogSearch === "string"
+      ? normalizeEventParams(
+          new URLSearchParams(state.eventCatalogSearch),
+        ).toString()
+      : "";
   const result = useResource(`event:${eventId}`, (signal) =>
     eventOffers(id(eventId), signal),
   );
   const data = result.data;
   return (
     <div className="container page-section">
-      <Link className="back-link" to="/">
-        All events
+      <Link className="back-link" to={{ pathname: "/", search }}>
+        {search ? "Back to filtered events" : "All events"}
       </Link>
       <RequestState {...result} />
       {data && (

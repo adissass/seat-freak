@@ -1506,3 +1506,65 @@ test("unavailable movies and expired catalog sessions do not produce false saves
     page.getByRole("button", { name: "Save", exact: true }),
   ).toHaveCount(0);
 });
+
+test("event URLs restore filters and return from details with the same search", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.goto("/?city=Blacksburg&from=2026-03-08&sort=bogus&unexpected=1");
+  await expect(page).toHaveURL(/\?city=Blacksburg&from=2026-03-08$/);
+  await expect(page.getByLabel("Sort by")).toHaveValue("date");
+  await expect(page.getByLabel("From date")).toHaveValue("2026-03-08");
+  await page.getByLabel("City", { exact: true }).fill("Roanoke");
+  await expect(page).toHaveURL(/city=Blacksburg/);
+  expect(state.requests.some((r) => r.query.includes("Roanoke"))).toBe(false);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page).toHaveURL(/city=Roanoke/);
+  await expect
+    .poll(() => state.requests.some((r) => r.query.includes("city=Roanoke")))
+    .toBe(true);
+  await page.goBack();
+  await expect(page).toHaveURL(/city=Blacksburg/);
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue(
+    "Blacksburg",
+  );
+  await page.goForward();
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue("Roanoke");
+  await page.getByRole("link", { name: event.name, exact: true }).click();
+  await page.getByRole("link", { name: "Back to filtered events" }).click();
+  await expect(page).toHaveURL(/\?city=Roanoke&from=2026-03-08$/);
+  await page.reload();
+  await expect(page.getByLabel("From date")).toHaveValue("2026-03-08");
+});
+
+test("event provider alerts label a historical seed match", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/events/1");
+  await expect(
+    page.getByText(/Provider-price alerts watch stored prices/),
+  ).toBeVisible();
+  await page.getByLabel("Alert me at or below (USD)").fill("15");
+  await page.getByRole("button", { name: "Set alert" }).click();
+  await expect(
+    page.getByText("Price alert saved.", { exact: false }),
+  ).toBeVisible();
+  expect(state.alerts[0].event_id).toBe(1);
+  state.alerts[0].triggered_at = recorded;
+  state.alerts[0].triggered_price = price;
+  await page.getByRole("link", { name: "View alerts", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Provider-price alerts" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Previously matched.*Illustrative seed estimate/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Resume", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Previously matched.*Illustrative seed estimate/),
+  ).toBeVisible();
+});
