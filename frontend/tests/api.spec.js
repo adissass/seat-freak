@@ -85,7 +85,12 @@ async function setup(page) {
     if (path === "/auth/register") return reply(user, 201);
     if (path === "/auth/me") return reply(state.user);
     if (path === "/events")
-      return reply({ items: [event], total: 1, offset: 0, limit: 20 });
+      return reply({
+        items: [event],
+        total: state.eventTotal ?? 1,
+        offset: Number(url.searchParams.get("offset") ?? 0),
+        limit: 20,
+      });
     if (path === "/events/1")
       return reply({
         ...event,
@@ -1813,4 +1818,177 @@ test("a late private alert response cannot appear after logout and account switc
   await expect(
     page.getByRole("heading", { name: "No price alerts yet." }),
   ).toBeVisible();
+});
+
+test("shared event filters restore effective queries, pagination and detail return after reload", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  state.eventTotal = 41;
+  const search =
+    "q=Database&city=Blacksburg&category=Music&sort=price&from=2026-11-01&to=2026-11-01&offset=20";
+  await page.goto(`/?${search}`);
+  await expect(page.getByLabel("Search events")).toHaveValue("Database");
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue(
+    "Blacksburg",
+  );
+  await expect(page.getByLabel("Category")).toHaveValue(
+    "Music",
+  );
+  await expect(page.getByLabel("Sort by")).toHaveValue("price");
+  await expect(page.getByLabel("From date")).toHaveValue("2026-11-01");
+  await expect(page.getByLabel("To date")).toHaveValue("2026-11-01");
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  const lastQuery = () =>
+    Object.fromEntries(
+      new URLSearchParams(
+        state.requests.filter((r) => r.path === "/events").at(-1)?.query,
+      ),
+    );
+  await expect
+    .poll(lastQuery)
+    .toEqual({
+      q: "Database",
+      city: "Blacksburg",
+      category: "Music",
+      sort: "price",
+      start: "2026-11-01T04:00:00.000Z",
+      end: "2026-11-02T04:59:59.999Z",
+      offset: "20",
+      limit: "20",
+    });
+  await page.reload();
+  await expect(page.getByLabel("To date")).toHaveValue("2026-11-01");
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect.poll(() => lastQuery().offset).toBe("40");
+  await expect(page.getByText("Page 3", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Next", exact: true }),
+  ).toBeDisabled();
+  await page.goBack();
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByText("Page 3", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect.poll(() => lastQuery().offset).toBe("20");
+  await page.getByRole("link", { name: event.name, exact: true }).click();
+  await page.reload();
+  await page.getByRole("link", { name: "Back to filtered events" }).click();
+  await expect(page).toHaveURL(`/?${search}`);
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+});
+
+test("event text drafts avoid request and history floods and every filter resets pagination", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  state.eventTotal = 41;
+  await page.goto("/?offset=20");
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  const count = state.requests.filter((r) => r.path === "/events").length;
+  const historyLength = await page.evaluate(() => history.length);
+  await page.getByLabel("Search events").pressSequentially("Database");
+  await page
+    .getByLabel("City", { exact: true })
+    .pressSequentially("Blacksburg");
+  expect(state.requests.filter((r) => r.path === "/events")).toHaveLength(
+    count,
+  );
+  expect(await page.evaluate(() => history.length)).toBe(historyLength);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect
+    .poll(() => state.requests.filter((r) => r.path === "/events").length)
+    .toBe(count + 1);
+  await expect(page).toHaveURL("/?q=Database&city=Blacksburg");
+  await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Search events")).toHaveValue("");
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue("");
+  await page.goForward();
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue(
+    "Blacksburg",
+  );
+  for (const [label, value, select] of [
+    ["Category", "Sports", true],
+    ["Sort by", "price", true],
+    ["From date", "2026-11-01", false],
+    ["To date", "2026-11-02", false],
+  ]) {
+    await page.goto("/?q=Database&offset=20");
+    await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+    const input = page.getByLabel(label);
+    if (select) await input.selectOption(value);
+    else await input.fill(value);
+    await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+    await expect(page).not.toHaveURL(/offset=/);
+    await expect(page.getByLabel("Search events")).toHaveValue("Database");
+  }
+  await page
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByLabel("To date")).toHaveValue("");
+  await expect(page.getByLabel("Sort by")).toHaveValue("date");
+});
+
+test("malformed event links normalize without leaking private state and reversed dates remain recoverable", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  await page.goto(
+    "/?q=+Database+&q=ignored&city=+Blacksburg+&category=unknown&sort=bogus&from=2027-02-29&to=bad&offset=-20&hold=private&token=private",
+  );
+  await expect(page).toHaveURL("/?q=Database&city=Blacksburg");
+  await expect(page.getByLabel("Category")).toHaveValue("");
+  await expect(page.getByLabel("Sort by")).toHaveValue("date");
+  await expect(page.getByLabel("From date")).toHaveValue("");
+  await expect
+    .poll(() => state.requests.filter((r) => r.path === "/events").length)
+    .toBeGreaterThan(0);
+  for (const req of state.requests.filter((r) => r.path === "/events")) {
+    const query = new URLSearchParams(req.query);
+    expect(query.get("sort")).toBe("date");
+    expect(
+      query.has("hold") ||
+        query.has("token") ||
+        query.has("start") ||
+        query.has("end"),
+    ).toBe(false);
+  }
+  for (const offset of ["0", "1.5", "Infinity", "1000001"]) {
+    await page.goto(`/?sort=date&offset=${offset}`);
+    await expect(page).toHaveURL("/");
+    await expect(
+      page.getByRole("heading", { name: event.name, exact: true }),
+    ).toBeVisible();
+  }
+  await page.goto(
+    `/?q=${"a".repeat(201)}&city=${"b".repeat(101)}&offset=00020`,
+  );
+  await expect(page.getByLabel("Search events")).toHaveValue("a".repeat(200));
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue(
+    "b".repeat(100),
+  );
+  await expect(page).toHaveURL(
+    `/?q=${"a".repeat(200)}&city=${"b".repeat(100)}&offset=20`,
+  );
+  const count = state.requests.filter((r) => r.path === "/events").length;
+  await page.goto("/?from=2026-11-02&to=2026-11-01");
+  await expect(page.getByRole("alert")).toContainText("on or after");
+  expect(state.requests.filter((r) => r.path === "/events")).toHaveLength(
+    count,
+  );
+  await expect(page.getByLabel("From date")).toHaveValue("2026-11-02");
+  await page.screenshot({
+    path: info.outputPath("event-filter-reversed-dates.png"),
+    fullPage: true,
+  });
+  await page.getByLabel("To date").fill("2026-11-02");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveURL("/?from=2026-11-02&to=2026-11-02");
 });
