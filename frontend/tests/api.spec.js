@@ -57,6 +57,8 @@ async function setup(page) {
     nextSavedId: 5,
     orders: [],
     alerts: [],
+    nextAlertId: 8,
+    alertPrice: price,
     orderPosts: 0,
     requests: [],
     conflict: false,
@@ -211,27 +213,59 @@ async function setup(page) {
     if (path === "/alerts" && method === "GET") return reply(state.alerts);
     if (path === "/alerts" && method === "POST") {
       const body = request.postDataJSON();
+      if (
+        state.alerts.some((a) =>
+          body.event_id
+            ? a.event_id === body.event_id
+            : a.movie_id === body.movie_id,
+        )
+      )
+        return reply(
+          { detail: "You already have an alert for this item" },
+          409,
+        );
+      const matched =
+        state.alertPrice && body.target_price >= state.alertPrice.min_price;
       const alert = {
-        id: 8,
+        id: state.nextAlertId++,
         event_id: body.event_id ?? null,
         movie_id: body.movie_id ?? null,
         item_name: body.movie_id ? movie.title : event.name,
         target_price: body.target_price,
         currency: body.currency,
         is_active: true,
-        triggered_at: null,
-        triggered_price: null,
+        triggered_at: matched ? recorded : null,
+        triggered_price: matched ? state.alertPrice : null,
       };
       state.alerts.push(alert);
       return reply(alert, 201);
     }
-    if (path === "/alerts/8" && method === "DELETE") {
-      state.alerts = [];
+    if (/^\/alerts\/\d+$/.test(path) && method === "DELETE") {
+      state.alerts = state.alerts.filter(
+        (a) => a.id !== Number(path.split("/").pop()),
+      );
       return route.fulfill({ status: 204 });
     }
-    if (path.startsWith("/alerts/8/")) {
-      state.alerts[0].is_active = !path.endsWith("pause");
-      return reply(state.alerts[0]);
+    if (/^\/alerts\/\d+\/(pause|resume|reset)$/.test(path)) {
+      const alert = state.alerts.find(
+        (a) => a.id === Number(path.split("/")[2]),
+      );
+      if (!alert) return reply({ detail: "Not found" }, 404);
+      alert.is_active = !path.endsWith("pause");
+      if (path.endsWith("reset")) {
+        alert.triggered_at = null;
+        alert.triggered_price = null;
+      }
+      if (
+        alert.is_active &&
+        !alert.triggered_at &&
+        state.alertPrice &&
+        alert.target_price >= state.alertPrice.min_price
+      ) {
+        alert.triggered_at = new Date().toISOString();
+        alert.triggered_price = state.alertPrice;
+      }
+      return reply(alert);
     }
     return reply({ detail: "Not found" }, 404);
   });
@@ -1548,11 +1582,11 @@ test("event provider alerts label a historical seed match", async ({
   await page.getByLabel("Alert me at or below (USD)").fill("15");
   await page.getByRole("button", { name: "Set alert" }).click();
   await expect(
-    page.getByText("Price alert saved.", { exact: false }),
+    page
+      .getByRole("status")
+      .filter({ hasText: "Alert saved. A stored price matched your target." }),
   ).toBeVisible();
   expect(state.alerts[0].event_id).toBe(1);
-  state.alerts[0].triggered_at = recorded;
-  state.alerts[0].triggered_price = price;
   await page.getByRole("link", { name: "View alerts", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Provider-price alerts" }),
@@ -1566,5 +1600,207 @@ test("event provider alerts label a historical seed match", async ({
   ).toBeVisible();
   await expect(
     page.getByText(/Previously matched.*Illustrative seed estimate/),
+  ).toBeVisible();
+});
+
+test("event provider alerts evaluate immediately and preserve history through pause, resume and reset", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  state.alertPrice = { ...price, source: "demo-seller-a" };
+  await login(page, "/events/1");
+  await expect(page.getByText(/They do not reserve tickets/)).toBeVisible();
+  await page.getByLabel("Alert me at or below (USD)").fill("20");
+  await page.getByRole("button", { name: "Set alert", exact: true }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "A stored price matched your target" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "View alerts", exact: true }).click();
+  const row = page.locator(".account-row");
+  await expect(row).toContainText("Active");
+  await expect(row).toContainText("Previously matched $12.50 USD");
+  await expect(row).toContainText("Illustrative seed estimate");
+  await page.screenshot({
+    path: info.outputPath("event-alert-history.png"),
+    fullPage: true,
+  });
+  // Losing the current offer does not erase an already recorded match.
+  state.alertPrice = null;
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(row).toContainText("Paused");
+  await expect(row).toContainText("Previously matched $12.50 USD");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(row).toContainText("Active");
+  await expect(row).toContainText("Previously matched $12.50 USD");
+  await page.getByRole("button", { name: "Reset alert", exact: true }).click();
+  await expect(row).not.toContainText("Previously matched");
+  await expect(
+    page.getByRole("button", { name: "Reset alert", exact: true }),
+  ).toHaveCount(0);
+  state.alertPrice = { ...price, min_price: 8 };
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(row).toContainText("Previously matched $8.00 USD");
+  state.alertPrice = { ...price, min_price: 7 };
+  await page.getByRole("button", { name: "Reset alert", exact: true }).click();
+  await expect(row).toContainText("Previously matched $7.00 USD");
+  await page.getByRole("button", { name: "Delete alert", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "No price alerts yet." }),
+  ).toBeVisible();
+});
+
+test("event alert validation, duplicate creation and failed lifecycle mutations remain retryable", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  await login(page, "/events/1");
+  const input = page.getByLabel("Alert me at or below (USD)");
+  for (const value of ["0", "-1", "1.005", "100000000"]) {
+    await input.fill(value);
+    await page.getByRole("button", { name: "Set alert", exact: true }).click();
+    expect(
+      state.requests.filter((r) => r.path === "/alerts" && r.method === "POST"),
+    ).toHaveLength(0);
+  }
+  let createFails = true;
+  await page.route("**/api/alerts", (route) =>
+    route.request().method() === "POST" && createFails
+      ? route.fulfill({ status: 503, json: { detail: "unavailable" } })
+      : route.fallback(),
+  );
+  await input.fill("20");
+  await page.getByRole("button", { name: "Set alert", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "server couldn’t" }),
+  ).toBeVisible();
+  expect(state.alerts).toHaveLength(0);
+  createFails = false;
+  await page.getByRole("button", { name: "Set alert", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "A stored price matched" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Set alert", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "already have an alert" }),
+  ).toBeVisible();
+  expect(state.alerts).toHaveLength(1);
+  await page.getByRole("link", { name: "View alerts", exact: true }).click();
+  let mutationFails = true;
+  await page.route("**/api/alerts/8/pause", (route) =>
+    mutationFails
+      ? route.fulfill({ status: 503, json: { detail: "unavailable" } })
+      : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("server couldn’t");
+  await expect(page.locator(".account-row")).toContainText("Active");
+  mutationFails = false;
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.locator(".account-row")).toContainText("Paused");
+  let deleteFails = true;
+  await page.route("**/api/alerts/8", (route) =>
+    deleteFails
+      ? route.fulfill({ status: 503, json: { detail: "unavailable" } })
+      : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Delete alert", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("server couldn’t");
+  await expect(page.locator(".account-row")).toHaveCount(1);
+  await page.screenshot({
+    path: info.outputPath("event-alert-mutation-error.png"),
+    fullPage: true,
+  });
+  deleteFails = false;
+  await page.getByRole("button", { name: "Delete alert", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "No price alerts yet." }),
+  ).toBeVisible();
+});
+
+test("expired event-alert actions clear private rows before another account signs in", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/events/1");
+  await page.getByLabel("Alert me at or below (USD)").fill("20");
+  await page.getByRole("button", { name: "Set alert", exact: true }).click();
+  await page.getByRole("link", { name: "View alerts", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toBeVisible();
+  await page.route("**/api/alerts/8/pause", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Not authenticated" } }),
+  );
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: event.name, exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("seatfreak.accessToken")),
+  ).toBeNull();
+  state.user = { ...user, id: 2, display_name: "Another alert fan" };
+  state.alerts = [];
+  await login(page, "/alerts");
+  await expect(
+    page.getByRole("heading", { name: "No price alerts yet." }),
+  ).toBeVisible();
+});
+
+test("a late private alert response cannot appear after logout and account switching", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await login(page, "/events/1");
+  const oldAlert = {
+    id: 8,
+    event_id: 1,
+    movie_id: null,
+    item_name: "Previous account private alert",
+    target_price: 20,
+    currency: "USD",
+    is_active: true,
+    triggered_at: recorded,
+    triggered_price: price,
+  };
+  let release,
+    entered,
+    finished,
+    delayed = false;
+  const gate = new Promise((resolve) => (release = resolve)),
+    started = new Promise((resolve) => (entered = resolve)),
+    done = new Promise((resolve) => (finished = resolve));
+  await page.route("**/api/alerts", async (route) => {
+    if (route.request().method() !== "GET" || delayed) return route.fallback();
+    delayed = true;
+    entered();
+    await gate;
+    await route.fulfill({ json: [oldAlert] });
+    finished();
+  });
+  await page.goto("/alerts");
+  await started;
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Make it your night." }),
+  ).toBeVisible();
+  state.user = { ...user, id: 2, display_name: "New alert fan" };
+  state.alerts = [];
+  await login(page, "/alerts");
+  await expect(
+    page.getByRole("heading", { name: "No price alerts yet." }),
+  ).toBeVisible();
+  release();
+  await done;
+  await expect(
+    page.getByRole("heading", { name: oldAlert.item_name, exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "No price alerts yet." }),
   ).toBeVisible();
 });

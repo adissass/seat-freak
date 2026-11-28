@@ -441,7 +441,8 @@ function AlertsContent() {
           <p>
             Set a target on an event or movie detail page. A past match records
             what the app observed at that time. Check the detail page for
-            current offers. Local ticket availability is shown separately.
+            current offers. Alerts do not reserve local seats, report local
+            stock, or grant ticket ownership.
           </p>
         </div>
       </div>
@@ -471,8 +472,9 @@ function AlertsContent() {
                     )
                   : "a stored price"}{" "}
                 on {new Date(alert.triggered_at).toLocaleString()}
-                {alert.triggered_price?.source === "seed" &&
-                  " · Illustrative seed estimate"}
+                {["seed", "demo-seller-a", "demo-seller-b"].includes(
+                  alert.triggered_price?.source ?? "",
+                ) && " · Illustrative seed estimate"}
               </p>
             )}
           </div>

@@ -216,7 +216,8 @@ export function AlertForm({
     >
       <p className="fine-print">
         Provider-price alerts watch stored prices, including illustrative seed
-        estimates. Local ticket availability and reservations are separate.
+        estimates. They do not reserve tickets, report local stock, or give you
+        ownership.
       </p>
       <label htmlFor={`alert-${kind}-${itemId}`}>
         Alert me at or below (USD)
