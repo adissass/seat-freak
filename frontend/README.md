@@ -69,6 +69,13 @@ API-mode routes:
   legacy simulated selection checkout, retained for compatibility. Discovery never uses provider listing IDs as local ticket inventory.
 - `/orders` and `/orders/:id`: persisted orders, receipts, and eligible cancellations.
 
+Event discovery links preserve `q`, `city`, `category`, `sort`, `from`, `to`, and
+`offset` through reload and browser history. Search commits the text drafts;
+other filter changes apply immediately and reset pagination. Dates use Eastern
+local days. Unknown/malformed parameters are removed; reversed date ranges show
+an editable error. Event details retain a Back to filtered events link, including
+after reload. Discovery URLs contain no private booking state.
+
 Browsing is public. Protected actions return users to the intended page after
 login. Tokens use `sessionStorage` and are validated with `/auth/me` on reload;
 if storage is unavailable, login works in memory with an explanatory message.

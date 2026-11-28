@@ -1111,3 +1111,80 @@ test("event provider alerts persist and re-evaluate against seeded PostgreSQL pr
     page.getByRole("heading", { name: "No price alerts yet." }),
   ).toBeVisible();
 });
+
+test("shared event discovery filters survive reload, history and details against seeded PostgreSQL", async ({
+  page,
+  request,
+}, testInfo) => {
+  const events = await (
+    await request.get(`${target}/events`, {
+      params: { q: "Demo: Price Drop Watch" },
+    })
+  ).json();
+  const event = events.items[0];
+  expect(event).toBeTruthy();
+  const day = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(event.starts_at));
+  const filters = new URLSearchParams({
+    q: event.name,
+    city: event.city,
+    category: "Sports",
+    sort: "price",
+    from: day,
+    to: day,
+  });
+  await page.goto(`/?${filters}`);
+  await expect(
+    page.getByRole("link", { name: event.name, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("From date")).toHaveValue(day);
+  await expect(page.getByLabel("To date")).toHaveValue(day);
+  await page.reload();
+  await expect(
+    page.getByRole("link", { name: event.name, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue(
+    event.city,
+  );
+  await page.evaluate(() => document.fonts.ready);
+  for (const [size, width, height] of [
+    ["desktop", 1440, 1000],
+    ["mobile", 390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({
+      path: testInfo.outputPath(`event-filters-seeded-${size}.png`),
+      fullPage: true,
+    });
+  }
+  await page.getByRole("link", { name: event.name, exact: true }).click();
+  await page.reload();
+  await page.getByRole("link", { name: "Back to filtered events" }).click();
+  await expect(page).toHaveURL(`/?${filters}`);
+  await expect(
+    page.getByRole("link", { name: event.name, exact: true }),
+  ).toBeVisible();
+  const unfiltered = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/events" &&
+      !new URL(r.url()).searchParams.has("q"),
+  );
+  await page
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
+  expect((await unfiltered).ok()).toBe(true);
+  await expect(page.getByLabel("Search events")).toHaveValue("");
+  await page.goBack();
+  await expect(page.getByLabel("Search events")).toHaveValue(event.name);
+  await expect(page.getByLabel("To date")).toHaveValue(day);
+  await expect(
+    page.getByRole("link", { name: event.name, exact: true }),
+  ).toBeVisible();
+  await page.goForward();
+  await expect(page.getByLabel("Search events")).toHaveValue("");
+  await expect(page.getByLabel("From date")).toHaveValue("");
+});
