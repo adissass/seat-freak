@@ -31,3 +31,7 @@ The screenshots use synthetic accounts and illustrative seed prices. They demons
 Run unit checks with `npm test`, browser checks with `npm run test:e2e`, and the seeded checks with `SEATFREAK_SMOKE_API=http://127.0.0.1:8000/api npm run test:e2e -- --project=api-smoke` from `frontend/`. Seeded smoke requires a disposable migrated/seeded API because other scenarios purchase inventory.
 
 No email/SMS/push, live-provider polling, stock alert, reservation or ownership behavior is added.
+
+## CI navigation-test correction
+
+The first CI run passed both backend jobs and all seven seeded API scenarios, but the existing movie-filter history test failed on mobile. A focused repeat reproduced it 10/12 times: the test reversed navigation after URL mutation but before React committed the submitted radius/request. Waiting for the radius-200 showtime request before Back keeps the existing assertions and passed 12/12 repeat runs. No catalog product code changed.

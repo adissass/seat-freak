@@ -520,6 +520,16 @@ test("valid movie filter URLs normalize, restore controls and send matching requ
     .getByRole("button", { name: "Find showtimes", exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp("radius_miles=200$"));
+  // Wait for React to commit the submitted filter before reversing navigation.
+  await expect
+    .poll(() =>
+      state.requests.some(
+        (r) =>
+          r.path.endsWith("/showtimes") &&
+          new URLSearchParams(r.query).get("radius_miles") === "200",
+      ),
+    )
+    .toBe(true);
   await page.goBack();
   await expect(page.getByLabel("Radius (miles)")).toHaveValue("1.5");
   await page.goForward();
