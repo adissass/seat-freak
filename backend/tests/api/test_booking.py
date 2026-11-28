@@ -2,8 +2,9 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import delete
 
-from backend.models import EventSection, Seat, Section, Ticket
+from backend.models import EventSection, Seat, Section, Ticket, TicketListing
 from backend.services import booking
 from backend.tests import factories
 from backend.tests.api.conftest import auth
@@ -279,8 +280,13 @@ def test_catalog_keeps_local_ticket_prices_separate_from_provider_observations(c
     assert row["cheapest_price"] == 32.5
     affordable = client.get("/api/events", params={"max_price": 13, "sort": "price"}).json()
     assert affordable["total"] == 1 and affordable["items"][0]["id"] == event_id
+    db.execute(delete(TicketListing).where(TicketListing.event_id == event_id))
+    db.flush()
+    local_only = client.get("/api/events", params={"max_price": 13, "sort": "price"}).json()
+    assert local_only["total"] == 1 and local_only["items"][0]["id"] == event_id
+    assert local_only["items"][0]["cheapest_price"] is None
     for ticket in stock[3]:
         ticket.status = "cancelled"
     db.flush()
     row = next(e for e in client.get("/api/events").json()["items"] if e["id"] == event_id)
-    assert row["booking_price"] is None and row["cheapest_price"] == 32.5
+    assert row["booking_price"] is None and row["cheapest_price"] is None

@@ -108,7 +108,7 @@ def search_events(
     if max_price is not None:
         price_filter = display_price <= max_price
         query = query.where(price_filter)
-        counted = counted.join(cheapest, true()).where(price_filter)
+        counted = counted.outerjoin(cheapest, true()).where(price_filter)
     query = query.where(*filters)
 
     total = session.scalar(counted)
