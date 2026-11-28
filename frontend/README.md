@@ -64,7 +64,7 @@ API-mode routes:
 - `/resale`: public owner-ticket marketplace; event details link to `/resale?event_id=...`.
 - `/admin/booking`: administrator-only venue/section/seat setup, event/screening publication and stored sales/resale reports. See [admin workflow](../docs/booking-administration.md).
 - `/resale/mine`: signed-in listing price edits, cancellation and transfer history. Create an offer from an eligible owned ticket in My Tickets.
-- `/alerts`: persisted price alerts with pause, resume, reset, and delete actions.
+- `/alerts`: persisted provider-price alerts with pause, resume, reset, and delete actions. Creation and resume evaluate unmatched active alerts; reset clears the historical match and evaluates again. Previously matched price/date remain historical even when a current offer disappears. Seed/demo-seller prices are labelled illustrative estimates; alerts do not reserve tickets, report local stock, or grant ownership.
 - `/checkout/events/:id?listing=...` and `/checkout/movies/:id?listing=...&day=...`:
   legacy simulated selection checkout, retained for compatibility. Discovery never uses provider listing IDs as local ticket inventory.
 - `/orders` and `/orders/:id`: persisted orders, receipts, and eligible cancellations.

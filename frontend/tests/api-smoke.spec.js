@@ -1034,3 +1034,80 @@ test("saved events persist beside movies and remain isolated between real accoun
     page.getByRole("heading", { name: movie.title, exact: true }),
   ).toHaveCount(0);
 });
+
+test("event provider alerts persist and re-evaluate against seeded PostgreSQL prices", async ({
+  page,
+  request,
+}, testInfo) => {
+  const events = await (
+    await request.get(`${target}/events`, {
+      params: { q: "Demo: Price Drop Watch" },
+    })
+  ).json();
+  const event = events.items[0];
+  expect(event).toBeTruthy();
+  const email = `provider-alert-${crypto.randomUUID()}@example.com`;
+  expect(
+    (
+      await request.post(`${target}/auth/register`, {
+        data: {
+          email,
+          password: "provider-alert-password",
+          display_name: "Price Watcher",
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  await page.goto(
+    `/login?returnTo=${encodeURIComponent(`/events/${event.id}`)}`,
+  );
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("provider-alert-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Alert me at or below (USD)").fill("40");
+  await page.getByRole("button", { name: "Set alert", exact: true }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Alert saved. A stored price matched your target." }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "View alerts", exact: true }).click();
+  const history = page.getByText(
+    /Previously matched.*\$38\.00 USD.*Illustrative seed estimate/,
+  );
+  await expect(history).toBeVisible();
+  await page.reload();
+  await expect(history).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [size, width, height] of [
+    ["desktop", 1440, 1000],
+    ["mobile", 390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({
+      path: testInfo.outputPath(`provider-alert-seeded-${size}.png`),
+      fullPage: true,
+    });
+  }
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(
+    page.locator(".account-row").filter({ hasText: "Paused" }),
+  ).toBeVisible();
+  await expect(history).toBeVisible();
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(
+    page.locator(".account-row").filter({ hasText: "Active" }),
+  ).toBeVisible();
+  await expect(history).toBeVisible();
+  await page.getByRole("button", { name: "Reset alert", exact: true }).click();
+  await expect(history).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Reset alert", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Delete alert", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "No price alerts yet." }),
+  ).toBeVisible();
+});
