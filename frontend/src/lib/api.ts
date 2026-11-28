@@ -159,17 +159,17 @@ export function cents(value: number): number {
 }
 export function when(
   starts: string,
-  timezone: string | null,
+  _timezone: string | null,
   tba = false,
 ): string {
   if (!Number.isFinite(Date.parse(starts))) return "Time unavailable";
-  const zone = safeTimezone(timezone, tba);
+  const zone = "America/New_York";
   return (
     new Intl.DateTimeFormat("en-US", {
       timeZone: zone,
       dateStyle: "medium",
       ...(tba ? {} : { timeStyle: "short" }),
-    }).format(new Date(starts)) + (tba ? " · Time TBA" : ` · ${zone}`)
+    }).format(new Date(starts)) + (tba ? " · Time TBA" : " ET")
   );
 }
 
@@ -291,6 +291,8 @@ export type Price = {
   fetched_at: string;
 };
 export type EventSummary = {
+  booking_enabled?: boolean;
+  booking_price?: number | null;
   id: number;
   name: string;
   starts_at: string;

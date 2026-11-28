@@ -270,3 +270,17 @@ def test_invalid_event_timezone_is_not_bookable(client, headers, db, stock):
     db.flush()
     assert client.get(f"/api/booking/events/{event.id}/inventory").json()["booking_state"] == "unconfigured"
     assert acquire(client, headers, event, units[:1]).json()["detail"]["code"] == "not_configured"
+
+
+def test_catalog_keeps_local_ticket_prices_separate_from_provider_observations(client, db, stock):
+    event_id = stock[0].id
+    row = next(e for e in client.get("/api/events", params={"sort": "price"}).json()["items"] if e["id"] == event_id)
+    assert row["booking_enabled"] and row["booking_price"] == 12.5
+    assert row["cheapest_price"] == 32.5
+    affordable = client.get("/api/events", params={"max_price": 13, "sort": "price"}).json()
+    assert affordable["total"] == 1 and affordable["items"][0]["id"] == event_id
+    for ticket in stock[3]:
+        ticket.status = "cancelled"
+    db.flush()
+    row = next(e for e in client.get("/api/events").json()["items"] if e["id"] == event_id)
+    assert row["booking_price"] is None and row["cheapest_price"] == 32.5

@@ -863,3 +863,90 @@ test("lost hold acquisition reports uncertainty without retrying or confirming",
   );
   expect(state.orders).toHaveLength(0);
 });
+
+test("active checkout survives account-page navigation and reload, and another selection is explicit", async ({
+  page,
+}, info) => {
+  const state = await resaleSetup(page);
+  await login(page);
+  await assignedHold(page);
+  const original = page.url();
+  await page.getByRole("link", { name: "My Tickets", exact: true }).click();
+  const notice = page.getByRole("complementary", {
+    name: "Unfinished checkout",
+  });
+  await expect(notice).toContainText("Local Booking Night");
+  await expect(notice).toContainText("1 ticket held");
+  await page.reload();
+  await expect(
+    notice.getByRole("link", { name: "Resume checkout" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("resume-checkout.png"),
+    fullPage: true,
+  });
+  await notice.getByRole("link", { name: "Resume checkout" }).click();
+  await expect(page).toHaveURL(original);
+  await expect(
+    page.getByRole("button", { name: "Confirm simulated booking" }),
+  ).toBeEnabled();
+  await page.goto("/book/events/1");
+  await expect(
+    page.getByRole("heading", { name: "You already have tickets on hold" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Hold selected tickets" }),
+  ).toHaveCount(0);
+  expect(state.holds).toHaveLength(1);
+  await page
+    .getByRole("button", { name: "Start another booking", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Hold selected tickets" }),
+  ).toBeVisible();
+  await page.goto("/resale");
+  await page
+    .getByRole("button", { name: "Hold resale ticket", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Start another booking with this offer" }),
+  ).toBeVisible();
+  expect(state.holds).toHaveLength(1);
+  await page
+    .getByRole("link", { name: "Resume checkout", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Confirm simulated booking" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your night is booked." }),
+  ).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test("checkout notices honor expiry and disappear on logout and account switching", async ({
+  page,
+}) => {
+  const state = await setup(page, true);
+  await login(page);
+  await page.getByLabel("GA quantity").selectOption("1");
+  await page.getByRole("button", { name: "Hold selected tickets" }).click();
+  await expect(
+    page.getByRole("heading", { name: "These tickets are on hold." }),
+  ).toBeVisible();
+  state.holds[0].expires_at = new Date(Date.now() - 1000).toISOString();
+  await page.getByRole("link", { name: "My Tickets", exact: true }).click();
+  await expect(
+    page.getByRole("complementary", { name: "Unfinished checkout" }),
+  ).toContainText("Your hold has ended");
+  await page.goto("/book/events/1");
+  await expect(
+    page.getByRole("button", { name: "Hold selected tickets" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("complementary", { name: "Unfinished checkout" }),
+  ).toHaveCount(0);
+  await login(page, "/my-tickets", "buyer2@example.com");
+  await expect(
+    page.getByRole("complementary", { name: "Unfinished checkout" }),
+  ).toHaveCount(0);
+});

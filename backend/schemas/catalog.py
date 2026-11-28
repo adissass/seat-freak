@@ -29,6 +29,8 @@ class PriceOut(BaseModel):
 
 
 class EventSummary(BaseModel):
+    booking_enabled: bool = False
+    booking_price: Money | None = None
     timezone: str | None = None
     id: int
     name: str

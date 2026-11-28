@@ -820,7 +820,7 @@ test("unavailable offers and unknown prices remain unavailable", async ({
   );
   await page.goto("/events/1");
   await expect(
-    page.getByText("No available provider prices.", { exact: false }),
+    page.getByText("No seller prices available.", { exact: false }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Choose offer" })).toHaveCount(0);
 });
@@ -960,7 +960,7 @@ test("unknown provider metadata and unpriced sellers do not break discovery or p
     }),
   );
   await page.goto("/");
-  await expect(page.locator(".event-card")).toContainText("UTC");
+  await expect(page.locator(".event-card")).toContainText("ET");
   await expect(page.locator(".event-card")).toContainText("Price unavailable");
   await page.route("**/api/events/1", (route) =>
     route.fulfill({
@@ -1591,9 +1591,7 @@ test("event provider alerts label a historical seed match", async ({
 }) => {
   const state = await setup(page);
   await login(page, "/events/1");
-  await expect(
-    page.getByText(/Provider-price alerts watch stored prices/),
-  ).toBeVisible();
+  await expect(page.getByText(/Get an in-app match/)).toBeVisible();
   await page.getByLabel("Alert me at or below (USD)").fill("15");
   await page.getByRole("button", { name: "Set alert" }).click();
   await expect(
@@ -1624,7 +1622,7 @@ test("event provider alerts evaluate immediately and preserve history through pa
   const state = await setup(page);
   state.alertPrice = { ...price, source: "demo-seller-a" };
   await login(page, "/events/1");
-  await expect(page.getByText(/They do not reserve tickets/)).toBeVisible();
+  await expect(page.getByText(/This does not hold tickets/)).toBeVisible();
   await page.getByLabel("Alert me at or below (USD)").fill("20");
   await page.getByRole("button", { name: "Set alert", exact: true }).click();
   await expect(
@@ -1832,9 +1830,7 @@ test("shared event filters restore effective queries, pagination and detail retu
   await expect(page.getByLabel("City", { exact: true })).toHaveValue(
     "Blacksburg",
   );
-  await expect(page.getByLabel("Category")).toHaveValue(
-    "Music",
-  );
+  await expect(page.getByLabel("Category")).toHaveValue("Music");
   await expect(page.getByLabel("Sort by")).toHaveValue("price");
   await expect(page.getByLabel("From date")).toHaveValue("2026-11-01");
   await expect(page.getByLabel("To date")).toHaveValue("2026-11-01");
@@ -1845,18 +1841,16 @@ test("shared event filters restore effective queries, pagination and detail retu
         state.requests.filter((r) => r.path === "/events").at(-1)?.query,
       ),
     );
-  await expect
-    .poll(lastQuery)
-    .toEqual({
-      q: "Database",
-      city: "Blacksburg",
-      category: "Music",
-      sort: "price",
-      start: "2026-11-01T04:00:00.000Z",
-      end: "2026-11-02T04:59:59.999Z",
-      offset: "20",
-      limit: "20",
-    });
+  await expect.poll(lastQuery).toEqual({
+    q: "Database",
+    city: "Blacksburg",
+    category: "Music",
+    sort: "price",
+    start: "2026-11-01T04:00:00.000Z",
+    end: "2026-11-02T04:59:59.999Z",
+    offset: "20",
+    limit: "20",
+  });
   await page.reload();
   await expect(page.getByLabel("To date")).toHaveValue("2026-11-01");
   await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
@@ -1991,4 +1985,40 @@ test("malformed event links normalize without leaking private state and reversed
     page.getByRole("heading", { name: event.name, exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL("/?from=2026-11-02&to=2026-11-02");
+});
+
+test("bookable event cards show local ticket prices separately from provider estimates", async ({
+  page,
+}, info) => {
+  await setup(page);
+  await page.route("**/api/events?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            ...event,
+            booking_enabled: true,
+            booking_price: 40,
+            cheapest_price: null,
+            currency: null,
+          },
+        ],
+        total: 1,
+        offset: 0,
+        limit: 20,
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.locator(".event-card")).toContainText("From $40.00 USD");
+  await expect(page.locator(".event-card")).not.toContainText(
+    "Price unavailable",
+  );
+  await expect(
+    page.getByRole("link", { name: "View tickets", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("local-ticket-price.png"),
+    fullPage: true,
+  });
 });

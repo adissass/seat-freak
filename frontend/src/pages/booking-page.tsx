@@ -8,9 +8,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { PageState } from "@/components/page-state";
 import { RequestState, SignInPrompt } from "@/components/api-common";
+import { BookingProgress } from "@/components/booking-progress";
 import { BookingSummary } from "@/components/events/order-summary";
 import { api, ApiError, id, when } from "@/lib/api";
 import type { EventDetail } from "@/lib/api";
+import { useActiveCheckouts } from "@/lib/active-checkouts";
 import { useAuth } from "@/lib/auth-context";
 import { useResource } from "@/lib/use-resource";
 import {
@@ -29,6 +31,7 @@ import type {
 } from "@/lib/booking";
 
 export function BookingPage() {
+  const [checkoutParams] = useSearchParams();
   const { eventId } = useParams();
   const auth = useAuth();
   const event = useResource(`booking-event:${eventId}`, (signal) =>
@@ -44,10 +47,15 @@ export function BookingPage() {
       </Link>
       <div className="section-heading">
         <div>
-          <h1>Find your place.</h1>
+          <h1>
+            {checkoutParams.has("booking_key")
+              ? "Review your tickets"
+              : "Choose tickets"}
+          </h1>
           <p>{event.data?.name ?? "Local ticket booking"}</p>
         </div>
       </div>
+      <BookingProgress step={checkoutParams.has("booking_key") ? 2 : 1} />
       {event.data && (
         <p className="booking-context">
           {when(event.data.starts_at, event.data.timezone, event.data.time_tba)}{" "}
@@ -59,6 +67,7 @@ export function BookingPage() {
       {inventory.data && event.data && (
         <BookingSession
           key={`${eventId}:${auth.token}`}
+          eventName={event.data.name}
           inventory={inventory.data}
           reload={inventory.reload}
         />
@@ -68,13 +77,17 @@ export function BookingPage() {
 }
 
 function BookingSession({
+  eventName,
   inventory,
   reload,
 }: {
+  eventName: string;
   inventory: Inventory;
   reload: () => void;
 }) {
   const auth = useAuth();
+  const active = useActiveCheckouts();
+  const [additional, setAdditional] = useState(false);
   const [params, setParams] = useSearchParams();
   let intent: BookingIntent | null = null,
     error = "";
@@ -83,7 +96,13 @@ function BookingSession({
   } catch (e) {
     error = (e as Error).message;
   }
+  const intentSearch = intent ? bookingParams(intent).toString() : "";
+  useEffect(() => {
+    if (intent)
+      active.remember({ eventId: inventory.event_id, name: eventName, intent });
+  }, [intentSearch, inventory.event_id, eventName, active.remember]);
   function reset() {
+    if (intent) active.forget(intent.key);
     setParams({}, { replace: true });
     reload();
   }
@@ -130,6 +149,24 @@ function BookingSession({
           </Button>
         }
       />
+    );
+  if (
+    !additional &&
+    active.checkouts.some((c) => c.seconds === null || c.seconds > 0)
+  )
+    return (
+      <section className="booking-entry">
+        <div>
+          <h2>You already have tickets on hold</h2>
+          <p>
+            Resume your checkout above, or deliberately start another booking.
+            Existing holds keep their original expiry.
+          </p>
+        </div>
+        <Button variant="outline" onClick={() => setAdditional(true)}>
+          Start another booking
+        </Button>
+      </section>
     );
   return (
     <SeatPicker
@@ -388,6 +425,7 @@ function HoldReview({
 }) {
   const auth = useAuth(),
     navigate = useNavigate();
+  const active = useActiveCheckouts();
   const requestStarted = useRef(performance.now());
   const held = useResource(`holds:${intent.holdIds.join(",")}`, (signal) => {
     requestStarted.current = performance.now();
@@ -450,6 +488,7 @@ function HoldReview({
         headers: { "Idempotency-Key": intent.key },
         body: { hold_ids: intent.holdIds, payment_method: "simulated" },
       });
+      active.forget(intent.key);
       navigate(`/bookings/${id(order.id)}`, { replace: true });
     } catch (e) {
       const failure = e as ApiError;
@@ -471,6 +510,7 @@ function HoldReview({
         method: "POST",
         body: { hold_ids: intent.holdIds },
       });
+      active.forget(intent.key);
       if (released.holds.some((h) => h.resale_id !== null))
         navigate(`/resale?event_id=${inventory.event_id}`);
       else reset();
@@ -510,7 +550,7 @@ function HoldReview({
             </p>
             <p>
               {seconds > 0
-                ? "Time remaining on your server-verified hold. Leaving this screen does not release or extend it."
+                ? "Your tickets are held until the countdown ends. You can resume checkout from any page."
                 : "These holds are no longer active. A previous confirmation may still have completed."}
             </p>
             <ul className="booking-lines">

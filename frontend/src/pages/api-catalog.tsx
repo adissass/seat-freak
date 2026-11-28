@@ -98,23 +98,29 @@ export function EventTile({
         {event.venue_name} · {event.city}
       </p>
       <p className="event-time">
-        {event.parent_category ?? event.category} · {event.status}
+        Genre: {event.category ?? "Other"} · Status: {event.status}
       </p>
       <div className="event-card-actions">
         <div>
           <span className="price">
-            {money(event.cheapest_price, event.currency)}
+            {event.booking_price != null
+              ? `From ${money(event.booking_price, "USD")}`
+              : event.booking_enabled
+                ? "Check ticket availability"
+                : money(event.cheapest_price, event.currency)}
           </span>
-          {event.cheapest_source === "seed" && (
-            <p className="fine-print">Seed estimate</p>
-          )}
+          {event.booking_price == null &&
+            !event.booking_enabled &&
+            event.cheapest_source === "seed" && (
+              <p className="fine-print">Seed estimate</p>
+            )}
         </div>
         <Button
           role="link"
           nativeButton={false}
           render={<Link to={`/events/${event.id}`} state={returnState} />}
         >
-          Compare
+          {event.booking_enabled ? "View tickets" : "View event"}
         </Button>
       </div>
     </article>
@@ -261,7 +267,7 @@ export function CatalogPage({ movies = false }: { movies?: boolean }) {
           <p>
             {movies
               ? "Browse movies, then compare local theaters and showtimes."
-              : "Browse upcoming events and compare stored seller prices."}
+              : "Find an event and choose your tickets."}
           </p>
         </div>
       </div>
@@ -495,14 +501,17 @@ export function ApiEventPage() {
             <div>
               <h1>{data.event.name}</h1>
               <p>
-                {data.event.category} · {data.event.status}
+                Genre: {data.event.category ?? "Other"} · Status:{" "}
+                {data.event.status}
               </p>
             </div>
             <SaveItemButton kind="event" itemId={data.event.id} />
           </div>
-          <BookingEntry eventId={data.event.id} />
           <div className="event-detail-grid">
-            <div>
+            <div className="event-booking">
+              <BookingEntry eventId={data.event.id} />
+            </div>
+            <div className="event-overview">
               <Artwork title={data.event.name} image={data.event.image_url} />
               <dl className="event-facts">
                 <div>
@@ -524,24 +533,18 @@ export function ApiEventPage() {
                   </dd>
                 </div>
               </dl>
-              <p>{data.event.description ?? "No description available."}</p>
-              <AlertForm kind="event" itemId={data.event.id} />
+              {data.event.description && <p>{data.event.description}</p>}
             </div>
-            <section className="comparison-panel">
-              <h2>Compare sellers.</h2>
+            <section className="comparison-panel event-providers">
+              <h2>Other sellers</h2>
               <p>
-                Stored provider prices are separate from local ticket inventory.
-                Local booking availability is shown separately above.
+                Seller prices are recorded estimates. Book with a seller on
+                their site.
               </p>
               {data.offers.map((price) => (
                 <Offer key={price.listing_id} price={price} />
               ))}
-              {!data.offers.length && (
-                <p>
-                  No available provider prices. Local ticket availability is
-                  separate; you can still set a price alert.
-                </p>
-              )}
+              {!data.offers.length && <p>No seller prices available.</p>}
               <ul aria-label="Provider status">
                 {data.event.sources
                   .filter(
@@ -567,6 +570,7 @@ export function ApiEventPage() {
                     </li>
                   ))}
               </ul>
+              <AlertForm kind="event" itemId={data.event.id} />
             </section>
           </div>
           {data.event.price_history.length > 0 && (
@@ -586,7 +590,7 @@ export function ApiEventPage() {
                       <tr key={index}>
                         <td>{point.source}</td>
                         <td>{money(point.min_price, point.currency)}</td>
-                        <td>{new Date(point.fetched_at).toLocaleString()}</td>
+                        <td>{when(point.fetched_at, "America/New_York")}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -663,7 +667,11 @@ export function ApiMoviePage() {
             </div>
           </div>
           <section className="showtimes-section">
-            <h2>Find a showing.</h2>
+            <h2>Showtimes & tickets</h2>
+            <p>
+              Choose a showing below to book seats. Leave location blank to see
+              all stored showings.
+            </p>
             <form
               className="api-search"
               onSubmit={(e) => {
@@ -750,31 +758,15 @@ export function ApiMoviePage() {
                     <p>{show.distance_miles.toFixed(1)} miles away</p>
                   )}
                 </div>
-                {show.price ? (
+                {show.booking_event_id !== null ? (
+                  <BookingEntry eventId={show.booking_event_id} screening />
+                ) : show.price ? (
                   <Offer
                     price={show.price}
                     selectable={upcoming(show.starts_at, show.timezone, false)}
                   />
                 ) : (
                   <p>Price unavailable</p>
-                )}
-                {show.booking_event_id !== null && (
-                  <div className="booking-screening">
-                    <Button
-                      role="link"
-                      nativeButton={false}
-                      render={
-                        <Link
-                          to={`/book/events/${id(show.booking_event_id)}`}
-                        />
-                      }
-                    >
-                      Choose local tickets
-                    </Button>
-                    <p className="fine-print">
-                      Availability checked on the next screen.
-                    </p>
-                  </div>
                 )}
                 {show.booking_event_id === null && (
                   <p className="fine-print">
