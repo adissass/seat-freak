@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
@@ -46,6 +47,7 @@ export function ActiveCheckoutsProvider({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const location = useLocation();
   const [records, setRecords] = useState<Checkout[]>(restored);
+  const closed = useRef(new Set<string>());
   const [now, setNow] = useState(performance.now());
   const own = records.filter((c) => c.intent.userId === auth.user?.id);
   const identity = JSON.stringify(own);
@@ -88,6 +90,8 @@ export function ActiveCheckoutsProvider({ children }: { children: ReactNode }) {
   const remember = useCallback(
     (checkout: Checkout) =>
       setRecords((previous) => {
+        // A late route effect must not resurrect a confirmed or released checkout.
+        if (closed.current.has(checkout.intent.key)) return previous;
         const next = [
           ...previous.filter((c) => c.intent.key !== checkout.intent.key),
           checkout,
@@ -99,8 +103,10 @@ export function ActiveCheckoutsProvider({ children }: { children: ReactNode }) {
     [],
   );
   const forget = useCallback(
-    (key: string) =>
-      setRecords((previous) => previous.filter((c) => c.intent.key !== key)),
+    (key: string) => {
+      closed.current.add(key);
+      setRecords((previous) => previous.filter((c) => c.intent.key !== key));
+    },
     [],
   );
   const checkouts = own.map((c) => {

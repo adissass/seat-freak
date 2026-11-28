@@ -34,3 +34,5 @@ Backend regression coverage verifies local/provider prices remain separate, loca
 Run `npm test` and `npm run test:e2e` from `frontend/`. Real-API checks use `SEATFREAK_SMOKE_API=http://127.0.0.1:8001/api npm run test:e2e -- --project=api-smoke` with a disposable migrated/seeded backend, because the other smoke cases consume inventory.
 
 The final local browser run passed all 139 other checks; an existing demo navigation test reversed controls before its destination page committed. Waiting for the destination heading retained its assertions and passed six focused desktop/mobile repeat executions. CI runs the complete 140-check browser suite.
+
+CI caught a confirmation/navigation race that could resurrect a cleared resume banner. Closed checkout keys now reject late route updates for the lifetime of the tab session. The existing end-to-end assertion that confirmation removes the banner remains; 16 repeated desktop/mobile navigation, expiry and account-isolation checks passed after the correction.
