@@ -30,6 +30,8 @@ cd seat-freak
 
 Run the remaining commands from the repository root.
 
+For the refreshed presentation dataset, see the [fictional booking catalog](database/FICTIONAL_CATALOG.md). Import it into a fresh database; pulling the repo alone does not replace local data.
+
 ### One-command setup
 
 With Docker Desktop running and Python 3.12+, Node.js and npm installed:
