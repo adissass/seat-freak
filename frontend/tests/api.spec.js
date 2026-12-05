@@ -642,7 +642,8 @@ test("login, movie watchlist, alerts, persisted receipt and cancellation", async
     path: info.outputPath("receipt.png"),
     fullPage: true,
   });
-  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Orders", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "All orders", exact: true }).click();
   await page.getByRole("button", { name: "Cancel simulated order" }).click();
   await expect(page.getByText(/3 tickets.*cancelled/)).toBeVisible();
   await page.getByRole("link", { name: "Alerts", exact: true }).click();
