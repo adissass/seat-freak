@@ -117,11 +117,6 @@ export function LoginPage({ register = false }: { register?: boolean }) {
                 minLength={register ? 8 : 1}
               />
             </label>
-            {register && (
-              <p className="fine-print">
-                Use at least 8 characters and no more than 72 bytes.
-              </p>
-            )}
             {error && (
               <p role="alert" className="form-error">
                 {error}

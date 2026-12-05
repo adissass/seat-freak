@@ -39,7 +39,6 @@ export function ApiShell() {
               Resale
             </NavLink>
             <NavLink to="/alerts">Alerts</NavLink>
-            <NavLink to="/orders">Orders</NavLink>
             {auth.user?.is_admin && (
               <NavLink to="/admin/booking">Admin</NavLink>
             )}
