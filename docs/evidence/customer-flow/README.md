@@ -1,6 +1,6 @@
-# Customer booking usability
+# User feedback: customer booking usability
 
-Changes address the five issues found during the manual walkthrough: resume an unfinished hold, consistent local ticket prices, clearer hierarchy/copy, Eastern customer timestamps, and identifiable movie booking actions.
+Changes address user feedback collected while using the application: resume an unfinished hold, consistent local ticket prices, clearer hierarchy/copy, Eastern customer timestamps, and identifiable movie booking actions.
 
 ## Proof using committed seed data
 
