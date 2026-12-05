@@ -89,6 +89,10 @@ in the committed seed. Open the event and choose tickets. Imported/unconfigured
 events stay discovery-only; a linked movie showing still checks local inventory.
 The standalone demo mode below is independent of this persisted API flow.
 
+Customer timestamps display Eastern Time (EST/EDT), while stored instants and admin report date windows remain unchanged. Catalog cards prefer the separate local booking price for configured events; provider observations remain separate. Linked movie showings display the same inventory-backed price and ticket action.
+
+Unfinished checkout links and their server-checked countdowns remain visible across navigation and reload in the same browser tab. Starting another primary or resale booking requires an explicit choice while a known hold remains active. Successful confirmation/release removes the link; logout clears the tab’s saved checkout list without releasing server holds. If browser storage is unavailable, navigation works in memory but the list cannot survive reload. This is not cross-device checkout discovery.
+
 Seat clicks are not reservations. Sign in, select tickets and request a hold.
 The server returns the quote and five-minute expiry; the countdown conservatively
 subtracts request time and rechecks when the tab regains focus. Release holds

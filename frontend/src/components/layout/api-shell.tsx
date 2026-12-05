@@ -4,6 +4,7 @@ import { Brand } from "./app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth-context";
+import { ActiveCheckoutNotice } from "@/lib/active-checkouts";
 import { safeReturn } from "@/lib/api";
 import tmdbLogo from "@/assets/tmdb-logo.svg";
 
@@ -38,7 +39,6 @@ export function ApiShell() {
               Resale
             </NavLink>
             <NavLink to="/alerts">Alerts</NavLink>
-            <NavLink to="/orders">Orders</NavLink>
             {auth.user?.is_admin && (
               <NavLink to="/admin/booking">Admin</NavLink>
             )}
@@ -69,6 +69,7 @@ export function ApiShell() {
           )}
         </div>
       )}
+      <ActiveCheckoutNotice />
       <main id="main" ref={main} tabIndex={-1}>
         <Outlet />
       </main>

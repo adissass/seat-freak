@@ -12,6 +12,7 @@ import { api, ApiError, id, when } from "@/lib/api";
 import type { EventDetail, Page } from "@/lib/api";
 import type { Holds, Inventory, OwnedTicket, ResaleOffer } from "@/lib/booking";
 import { bookingMoney, bookingParams, ticketLabel } from "@/lib/booking";
+import { useActiveCheckouts } from "@/lib/active-checkouts";
 import { useAuth } from "@/lib/auth-context";
 import { useResource } from "@/lib/use-resource";
 
@@ -128,6 +129,8 @@ function ResaleCard({
   const auth = useAuth(),
     navigate = useNavigate(),
     location = useLocation();
+  const active = useActiveCheckouts();
+  const [additional, setAdditional] = useState(false);
   const metadata = useResource(
     `resale-event:${offer.event_id}`,
     async (signal) => {
@@ -146,6 +149,14 @@ function ResaleCard({
   const busy = useRef(false);
   async function mutate(price?: string) {
     if (busy.current) return;
+    if (
+      !mine &&
+      !additional &&
+      active.checkouts.some((c) => c.seconds === null || c.seconds > 0)
+    ) {
+      setAdditional(true);
+      return;
+    }
     busy.current = true;
     setPending(true);
     setError("");
@@ -182,6 +193,12 @@ function ResaleCard({
   }
   return (
     <article className="owned-ticket">
+      {additional && (
+        <p role="status">
+          You already have a checkout in progress. Holding this offer starts
+          another booking; your earlier hold stays active.
+        </p>
+      )}
       <p className="fine-print">Owner resale · {offer.status}</p>
       <h2>
         <Link to={`/events/${offer.event_id}`}>
@@ -254,7 +271,11 @@ function ResaleCard({
         <Link to="/resale/mine">Manage your offer</Link>
       ) : auth.user ? (
         <Button disabled={pending || uncertain} onClick={() => void mutate()}>
-          {pending ? "Holding…" : "Hold resale ticket"}
+          {pending
+            ? "Holding…"
+            : additional
+              ? "Start another booking with this offer"
+              : "Hold resale ticket"}
         </Button>
       ) : (
         <Link

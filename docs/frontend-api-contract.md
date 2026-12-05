@@ -1,5 +1,8 @@
 # Frontend integration contract — v1
 
+Event summaries additionally expose `booking_enabled` and nullable `booking_price` (minimum price of available-state local primary ticket units). Catalog price sorting/filtering uses that local price for configured booking events and the provider minimum otherwise. Existing `cheapest_price`, `currency`, and `cheapest_source` remain provider observations. Holds are derived state: this price is not a reservation or availability promise; `/booking/events/{id}/inventory` remains authoritative.
+
+
 Status: existing catalog/legacy-order contract from #20. Eligibility (#21) and legacy-order retries (#22) are now implemented; API-backed React catalog, authentication and legacy-order screens are implemented. The [booking plan](dbms/booking-implementation-plan.md) supersedes comparison-only checkout as the product target. Primary booking endpoints are mounted separately under `/api/booking`; see the [booking contract](booking-api-contract.md). React booking screens remain pending.
 
 Issue #45 adds the [typed planned booking contract](booking-api-contract.md) and

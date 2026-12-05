@@ -175,9 +175,9 @@ test("unusable prices and currencies remain unavailable", async () => {
   assert.equal(money(12.5, "USD"), "$12.50 USD");
 });
 
-test("unknown timezones fall back explicitly and bad instants stay unknown", async () => {
+test("customer timestamps use Eastern Time and bad instants stay unknown", async () => {
   const { when } = await client();
-  assert.match(when("2026-11-25T18:00:00Z", "Unknown/Place"), /UTC$/);
+  assert.match(when("2026-11-25T18:00:00Z", "Unknown/Place"), /1:00 PM ET$/);
   assert.equal(when("invalid", "UTC"), "Time unavailable");
   assert.match(
     when("2026-11-25T05:00:00Z", "Unknown/Place", true),
@@ -441,13 +441,13 @@ test("unknown prices stay unknown and quantity math uses integer cents", async (
   assert.equal(cents(12.5) * 3, 3750);
   assert.throws(() => cents(-1));
 });
-test("dates respect the supplied timezone and TBA calendar day", async () => {
+test("customer dates use Eastern Time and preserve TBA calendar day", async () => {
   const { when } = await client();
   assert.match(
     when("2026-11-21T00:30:00Z", "America/New_York"),
     /Nov 20, 2026/,
   );
-  assert.match(when("2026-11-21T00:30:00Z", null), /Nov 21, 2026.*UTC/);
+  assert.match(when("2026-11-21T00:30:00Z", null), /Nov 20, 2026.*ET/);
   assert.match(
     when("2026-11-21T00:30:00Z", null, true),
     /Nov 20, 2026 · Time TBA/,

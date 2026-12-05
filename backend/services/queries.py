@@ -1,13 +1,13 @@
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import ColumnElement, Select, func, literal, or_, select, true, union_all
+from sqlalchemy import ColumnElement, Select, case, func, literal, or_, select, true, union_all
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, aliased
 
 from backend.config import get_settings
 from backend.db import contains
-from backend.models import Category, Event, Movie, Showtime, Theater, Venue, available_listings, current_listings
+from backend.models import Category, Event, Movie, Showtime, Theater, Ticket, Venue, available_listings, current_listings
 from backend.models.events import LONGEST_LOCAL_DAY
 from backend.schemas.catalog import EventSummary, PriceOut, ShowtimeOut, TheaterOut
 
@@ -36,8 +36,12 @@ def cheapest_for(event_id):
 
 def event_summary_query() -> tuple[Select, object]:
     cheapest = cheapest_for(Event.id)
+    local_price = (select(func.min(Ticket.price)).where(
+        Ticket.event_id == Event.id, Ticket.status == "available", Event.booking_enabled.is_(True),
+    ).correlate(Event).scalar_subquery())
     query = (
         select(
+            local_price.label("booking_price"),
             Event, Venue.name.label("venue_name"), Venue.city, Venue.state,
             Category.name.label("category"), ParentCategory.name.label("parent_category"),
             cheapest.c.min_price, cheapest.c.currency, cheapest.c.source_code,
@@ -58,6 +62,7 @@ def event_summary(row) -> EventSummary:
         category=row.category, parent_category=row.parent_category, venue_name=row.venue_name,
         city=row.city, state=row.state, image_url=event.image_url,
         cheapest_price=row.min_price, currency=row.currency, cheapest_source=row.source_code,
+        booking_enabled=event.booking_enabled, booking_price=row.booking_price,
     )
 
 
@@ -77,6 +82,7 @@ def search_events(
     offset: int,
 ) -> tuple[int, list[EventSummary]]:
     query, cheapest = event_summary_query()
+    display_price = case((Event.booking_enabled, query.selected_columns.booking_price), else_=cheapest.c.min_price)
     tba_floor = start - LONGEST_LOCAL_DAY if start.replace(tzinfo=None) >= datetime.min + LONGEST_LOCAL_DAY else start
     filters: list[ColumnElement[bool]] = [
         Event.starts_at >= tba_floor, or_(Event.starts_at >= start, Event.available_until > start),
@@ -100,13 +106,13 @@ def search_events(
         .where(*filters)
     )
     if max_price is not None:
-        price_filter = cheapest.c.min_price <= max_price
+        price_filter = display_price <= max_price
         query = query.where(price_filter)
-        counted = counted.join(cheapest, true()).where(price_filter)
+        counted = counted.outerjoin(cheapest, true()).where(price_filter)
     query = query.where(*filters)
 
     total = session.scalar(counted)
-    key = cheapest.c.min_price if sort == "price" else Event.starts_at
+    key = display_price if sort == "price" else Event.starts_at
     key = key.asc().nulls_last() if order == "asc" else key.desc().nulls_last()
     rows = session.execute(query.order_by(key, Event.starts_at, Event.id).limit(limit).offset(offset)).all()
     return total, [event_summary(r) for r in rows]

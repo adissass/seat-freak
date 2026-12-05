@@ -346,7 +346,7 @@ test("committed seed renders catalog, seller eligibility and movie showtimes", a
     .first()
     .click();
   await expect(
-    page.getByRole("heading", { name: "Find a showing." }),
+    page.getByRole("heading", { name: "Showtimes & tickets" }),
   ).toBeVisible();
   await expect(page.locator(".showtime-row").first()).toBeVisible();
   const moviePath = new URL(page.url()).pathname;
@@ -577,6 +577,17 @@ test("seeded assigned, GA and linked movie bookings persist; competing buyers ha
     page.getByRole("button", { name: "Confirm simulated booking" }),
   ).toBeEnabled();
   await capture("02-held-quote-desktop");
+  const heldCheckout = page.url();
+  await page.getByRole("link", { name: "My Tickets", exact: true }).click();
+  await page.reload();
+  const unfinished = page.getByRole("complementary", { name: "Unfinished checkout" });
+  await expect(unfinished).toContainText("2 tickets held");
+  await capture("08-resume-checkout-desktop");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("09-resume-checkout-mobile");
+  await unfinished.getByRole("link", { name: "Resume checkout" }).click();
+  await expect(page).toHaveURL(heldCheckout);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Confirm simulated booking" }).click();
   await expect(
     page.getByRole("heading", { name: "Your night is booked." }),
@@ -1187,4 +1198,35 @@ test("shared event discovery filters survive reload, history and details against
   await page.goForward();
   await expect(page.getByLabel("Search events")).toHaveValue("");
   await expect(page.getByLabel("From date")).toHaveValue("");
+});
+
+test("customer discovery shows local prices and a direct movie ticket action", async ({ page, request }, testInfo) => {
+  const events = await (await request.get(`${target}/events`, { params: { q: "Demo: Assigned Seats" } })).json();
+  const event = events.items[0];
+  expect(event.booking_price).toBe(40);
+  expect(event.cheapest_price).toBeNull();
+  await page.goto(`/?q=${encodeURIComponent(event.name)}`);
+  await expect(page.locator(".event-card")).toContainText("From $40.00 USD");
+  await page.getByRole("link", { name: "View tickets", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Local tickets" })).toContainText("$40.00");
+  await page.evaluate(() => document.fonts.ready);
+  for (const [size, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: testInfo.outputPath(`event-tickets-${size}.png`), fullPage: true });
+  }
+  const screenings = await (await request.get(`${target}/events`, { params: { q: "Demo: Movie Screening" } })).json();
+  const screeningId = screenings.items[0].id;
+  const movies = await (await request.get(`${target}/movies`, { params: { limit: 100 } })).json();
+  let movieId;
+  for (const movie of movies.items) {
+    const shows = await (await request.get(`${target}/movies/${movie.id}/showtimes`)).json();
+    if (shows.some(show => show.booking_event_id === screeningId)) { movieId = movie.id; break; }
+  }
+  expect(movieId).toBeTruthy();
+  await page.goto(`/movies/${movieId}`);
+  const showing = page.locator(".showtime-row").filter({ has: page.locator(`a[href="/book/events/${screeningId}"]`) });
+  await expect(showing).toContainText("Book this showing");
+  await expect(showing).toContainText("$9.00");
+  await expect(showing).not.toContainText("Price unavailable");
+  await showing.screenshot({ path: testInfo.outputPath("movie-booking-mobile.png") });
 });

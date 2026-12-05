@@ -27,6 +27,7 @@ test("seller selection and exact totals survive discovery through demo checkout"
   await featured.getByRole("radio", { name: /Seller B/ }).check();
   await featured.getByRole("button", { name: /Choose \$35.00 ticket/ }).click();
   await expect(page).toHaveURL(/listing=hp-b/);
+  await expect(page.getByRole("heading", { name: "Hollow Pines Live", level: 1 })).toBeVisible();
   await expect(page.getByRole("radio", { name: /Seller B/ })).toBeChecked();
   await page.getByRole("button", { name: "Save event", exact: true }).click();
   await capture(page, "detail", testInfo);

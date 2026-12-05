@@ -1,31 +1,48 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { api, id } from "@/lib/api";
+import { bookingMoney } from "@/lib/booking";
 import { useResource } from "@/lib/use-resource";
 import type { Inventory } from "@/lib/booking";
 
-export function BookingEntry({ eventId }: { eventId: number }) {
+export function BookingEntry({
+  eventId,
+  screening = false,
+}: {
+  eventId: number;
+  screening?: boolean;
+}) {
   const stock = useResource(`inventory:${eventId}`, (signal) =>
     api<Inventory>(`/booking/events/${id(eventId)}/inventory`, { signal }),
   );
+  const prices = stock.data?.sections.map((s) => s.price) ?? [];
+  const minimum = prices.length
+    ? prices.reduce((a, b) => (Number(a) < Number(b) ? a : b))
+    : null;
   return (
-    <section className="booking-entry" aria-label="Local tickets">
+    <section
+      className="booking-entry"
+      aria-label={screening ? "Screening tickets" : "Local tickets"}
+    >
       <div>
-        <h2>Make it your night.</h2>
-        {stock.loading && <p role="status">Checking local inventory…</p>}
-        {stock.error && (
-          <p>
-            Local inventory couldn’t be checked. Provider prices do not indicate
-            seat availability.
-          </p>
+        <h2>{screening ? "Book this showing" : "Tickets"}</h2>
+        {stock.loading && <p role="status">Checking tickets…</p>}
+        {stock.error && <p>Ticket availability couldn’t be checked.</p>}
+        {stock.data?.booking_state === "bookable" && (
+          <>
+            {minimum && (
+              <p className="price">
+                From {bookingMoney(minimum)} <small>per ticket</small>
+              </p>
+            )}
+            <p>Choose seats or general admission.</p>
+          </>
         )}
-        {stock.data && (
+        {stock.data && stock.data.booking_state !== "bookable" && (
           <p>
-            {stock.data.booking_state === "bookable"
-              ? "Choose your seats or general admission. Local inventory, simulated payment."
-              : stock.data.booking_state === "unconfigured"
-                ? "Discovery only. Local booking is not configured for this event."
-                : "Local tickets are unavailable right now."}
+            {stock.data.booking_state === "unconfigured"
+              ? "Booking isn’t available here for this event."
+              : "No tickets available right now."}
           </p>
         )}
       </div>
@@ -40,12 +57,12 @@ export function BookingEntry({ eventId }: { eventId: number }) {
           nativeButton={false}
           render={<Link to={`/book/events/${eventId}`} />}
         >
-          Choose tickets
+          {screening ? "Choose local tickets" : "Choose tickets"}
         </Button>
       )}
-      <Link to={`/resale?event_id=${eventId}`}>
-        Resale tickets for this event
-      </Link>
+      {!screening && (
+        <Link to={`/resale?event_id=${eventId}`}>View resale tickets</Link>
+      )}
     </section>
   );
 }

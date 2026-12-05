@@ -1,3 +1,4 @@
+import { BookingProgress } from "@/components/booking-progress";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -101,6 +102,7 @@ function ReceiptDetails({
           </p>
         </div>
       </div>
+      <BookingProgress step={3} />
       {order.status === "failed" && (
         <p role="status">
           No tickets were purchased. Your holds were released. A fresh attempt
@@ -180,7 +182,7 @@ function ReceiptDetails({
             </div>
             <div>
               <dt>Recorded</dt>
-              <dd>{when(order.created_at, "UTC")}</dd>
+              <dd>{when(order.created_at, "America/New_York")}</dd>
             </div>
           </dl>
           {error && <p role="alert">{error}</p>}
@@ -236,8 +238,8 @@ export function MyTicketsPage() {
     <div className="container page-section">
       <div className="section-heading">
         <div>
-          <h1>Your nights, lined up.</h1>
-          <p>My Tickets · local simulated bookings, saved to your account.</p>
+          <h1>My Tickets</h1>
+          <p>Your tickets and booking history.</p>
         </div>
       </div>
       {auth.user ? <TicketHistory key={auth.token} /> : <SignInPrompt />}
@@ -263,13 +265,13 @@ function TicketHistory() {
   return (
     <>
       <section aria-labelledby="owned-tickets-heading">
-        <h2 id="owned-tickets-heading">My Tickets</h2>
+        <h2 id="owned-tickets-heading">Owned tickets</h2>
         <Link to="/resale/mine">Manage resale listings</Link>
         <RequestState {...tickets} />
         {tickets.data?.items.length === 0 && (
           <PageState
             title="Your next night starts here."
-            description="Completed local bookings appear here. Saved events and legacy selection orders are separate."
+            description="Your booked tickets will appear here."
             action={
               <Button role="link" nativeButton={false} render={<Link to="/" />}>
                 Explore events
@@ -337,8 +339,7 @@ function TicketHistory() {
       >
         <h2 id="booking-history-heading">Booking history</h2>
         <p>
-          Stored local orders and simulated payment results. Earlier price
-          selections are listed under Orders.
+          Review your bookings and recorded payment results.
         </p>
         <RequestState {...orders} />
         {orders.data?.items.length === 0 && <p>No local booking orders yet.</p>}
